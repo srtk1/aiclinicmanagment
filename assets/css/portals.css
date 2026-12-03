@@ -561,31 +561,31 @@ body.dark-theme .admin-patient-picker .form-select {
 
 .medicine-entry {
   display: grid;
-  grid-template-columns: minmax(175px, 1.5fr) minmax(175px, 1.5fr) 88px 96px auto;
-  gap: 8px 10px;
+  grid-template-columns: minmax(170px, 1.55fr) minmax(170px, 1.5fr) 82px 86px auto;
+  gap: 5px 8px;
   align-items: end;
-  padding: 10px 12px;
-  margin-bottom: 8px;
+  padding: 8px 10px;
+  margin-bottom: 6px;
   background: var(--bg-card);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 9px;
 }
 
 .rx-field {
   display: grid;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
   color: var(--text-secondary);
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 700;
 }
 
 .rx-field input,
 .rx-field select {
   min-width: 0;
-  min-height: 34px;
-  padding: 5px 9px;
-  font-size: 12.5px;
+  min-height: 30px;
+  padding: 3px 8px;
+  font-size: 12px;
 }
 
 .rx-field-name {
@@ -597,31 +597,28 @@ body.dark-theme .admin-patient-picker .form-select {
 }
 
 .rx-remove-medicine {
-  min-height: 34px;
-  padding: 4px 10px;
+  min-height: 30px;
+  padding: 2px 9px;
   font-size: 12px;
   color: var(--danger);
 }
 
-/* Keyboard-First Medicine Combobox */
+/* Keyboard-First Medicine Combobox (Fixed viewport floating menu so scroll never clips) */
 .med-combobox {
   position: relative;
   width: 100%;
 }
 
 .med-suggest-menu {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  right: 0;
-  min-width: 280px;
-  max-height: 230px;
+  position: fixed;
+  min-width: 310px;
+  max-height: 220px;
   overflow-y: auto;
   background: var(--bg-card);
   border: 1.5px solid #0f2f26;
   border-radius: 10px;
-  box-shadow: 0 14px 32px rgba(10, 28, 22, 0.22);
-  z-index: 60;
+  box-shadow: 0 16px 36px rgba(10, 28, 22, 0.28);
+  z-index: 9999;
   padding: 4px;
 }
 
@@ -691,60 +688,88 @@ body.dark-theme .admin-patient-picker .form-select {
 
 /* Single-Screen Zero-Scroll eRx Modal Workspace */
 .modal.modal-erx {
-  max-width: 1260px;
-  width: 96vw;
-  height: 92vh;
-  max-height: 92vh;
+  max-width: 1340px;
+  width: 97vw;
+  height: 95vh;
+  max-height: 95vh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
 
 .modal.modal-erx .modal-header {
-  padding: 12px 20px;
+  padding: 9px 18px;
   flex-shrink: 0;
 }
 
 .modal.modal-erx .modal-body {
-  padding: 14px 20px;
+  padding: 10px 18px;
   overflow-y: auto;
   flex: 1 1 auto;
 }
 
 .modal.modal-erx .modal-footer {
-  padding: 10px 20px;
+  padding: 8px 18px;
   flex-shrink: 0;
   background: var(--bg-card);
   border-top: 1px solid var(--border);
 }
 
+.erx-patient-ribbon {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 12.5px;
+}
+
+.erx-ribbon-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.erx-ribbon-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .erx-workspace-grid {
   display: grid;
-  grid-template-columns: minmax(340px, 0.92fr) minmax(0, 1.38fr);
-  gap: 16px;
+  grid-template-columns: minmax(320px, 0.88fr) minmax(0, 1.42fr);
+  gap: 12px;
   align-items: start;
 }
 
 .erx-pane {
   display: grid;
-  gap: 12px;
+  gap: 8px;
   min-width: 0;
 }
 
 .erx-vitals-compact {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 8px;
+  gap: 6px;
 }
 
 .erx-vitals-compact input {
-  min-height: 34px;
-  padding: 4px 8px;
-  font-size: 12.5px;
+  min-height: 30px;
+  padding: 3px 6px;
+  font-size: 12px;
 }
 
 .erx-meds-scroll {
-  max-height: 44vh;
+  max-height: 50vh;
   overflow-y: auto;
   padding-right: 4px;
 }

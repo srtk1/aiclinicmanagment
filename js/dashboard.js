@@ -2365,16 +2365,16 @@ window.savePrescription = async function (options = {}) {
     const rows = document.querySelectorAll('#medicinesList .medicine-entry');
     const medicines = [];
     rows.forEach(r => {
-        const name = r.querySelector('.med-name')?.value.trim();
-        const generic = r.querySelector('.med-generic')?.value.trim() || lookupTabletInfo(name)?.composition || lookupTabletInfo(name)?.generic || '';
-        const strength = r.querySelector('.med-strength')?.value.trim();
-        const dosage = r.querySelector('.med-dosage')?.value.trim();
-        const frequency = r.querySelector('.med-frequency')?.value.trim();
-        const route = r.querySelector('.med-route')?.value.trim();
-        const timing = r.querySelector('.med-timing')?.value.trim();
-        const days = r.querySelector('.med-days')?.value.trim();
-        const quantity = r.querySelector('.med-quantity')?.value.trim();
-        const instructions = r.querySelector('.med-instructions')?.value.trim();
+        const name = r.querySelector('.med-name')?.value?.trim() || '';
+        const generic = r.querySelector('.med-generic')?.value?.trim() || lookupTabletInfo(name)?.composition || lookupTabletInfo(name)?.generic || '';
+        const strength = r.querySelector('.med-strength')?.value?.trim() || '';
+        const dosage = r.querySelector('.med-dosage')?.value?.trim() || '';
+        const frequency = r.querySelector('.med-frequency')?.value?.trim() || '';
+        const route = r.querySelector('.med-route')?.value?.trim() || '';
+        const timing = r.querySelector('.med-timing')?.value?.trim() || '';
+        const days = r.querySelector('.med-days')?.value?.trim() || '';
+        const quantity = r.querySelector('.med-quantity')?.value?.trim() || '';
+        const instructions = r.querySelector('.med-instructions')?.value?.trim() || '';
         if (name) medicines.push({ name, generic, strength, dosage, frequency, route, timing, days, quantity, instructions });
     });
 
@@ -2387,9 +2387,9 @@ window.savePrescription = async function (options = {}) {
         return;
     }
 
-    const saveBtn = document.querySelector('#prescriptionModal button[onclick="savePrescription()"]');
+    const saveBtns = document.querySelectorAll('#prescriptionModal .modal-footer button[onclick*="savePrescription"]');
     isSavingPrescription = true;
-    if (saveBtn) saveBtn.disabled = true;
+    saveBtns.forEach(btn => { btn.disabled = true; });
     showLoader('Saving prescription...');
 
     try {
@@ -2498,10 +2498,10 @@ window.savePrescription = async function (options = {}) {
         }
     } catch (err) {
         console.error("Save prescription error:", err);
-        showToast("Error", "Failed to save prescription", "error");
+        showToast("Error", err?.message || err?.code || "Failed to save prescription", "error");
     } finally {
         isSavingPrescription = false;
-        if (saveBtn) saveBtn.disabled = false;
+        saveBtns.forEach(btn => { btn.disabled = false; });
         hideLoader();
     }
 };
@@ -4776,6 +4776,17 @@ window.onMedicineNameInput = function (inputEl, skipSuggestions = false) {
             ${item.category ? `<span class="med-suggest-tag">${escapeHtml(item.category)}</span>` : ''}
         </button>
     `).join('');
+    const rect = inputEl.getBoundingClientRect();
+    const menuWidth = Math.max(rect.width, 320);
+    menu.style.width = `${Math.min(menuWidth, window.innerWidth - 24)}px`;
+    menu.style.left = `${Math.max(12, Math.min(rect.left, window.innerWidth - menuWidth - 12))}px`;
+    if (window.innerHeight - rect.bottom < 190 && rect.top > 200) {
+        menu.style.top = 'auto';
+        menu.style.bottom = `${window.innerHeight - rect.top + 4}px`;
+    } else {
+        menu.style.bottom = 'auto';
+        menu.style.top = `${rect.bottom + 4}px`;
+    }
     menu.hidden = false;
 };
 

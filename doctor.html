@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Doctor Dashboard | Ayuker Clinic</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230f2f26'/><text x='50' y='72' text-anchor='middle' font-family='Georgia' font-size='68' fill='%23e4c27d'>A</text></svg>">
-    <link rel="stylesheet" href="assets/css/main.css?v=20261204e">
+    <link rel="stylesheet" href="assets/css/main.css?v=20261204f">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="assets/css/portals.css?v=20261204e">
+    <link rel="stylesheet" href="assets/css/portals.css?v=20261204f">
 </head>
 <body class="portal-shell portal-doctor">
 <div class="app-layout">
@@ -423,45 +423,41 @@
                 <input type="hidden" id="prescApptId">
                 <input type="hidden" id="prescPatientId">
 
+                <!-- TOP COMPACT PATIENT RIBBON -->
+                <div class="erx-patient-ribbon">
+                    <div class="erx-ribbon-meta">
+                        <span>👤 <strong id="prescPatientName">—</strong></span>
+                        <span>Age: <strong id="prescPatientAge">—</strong></span>
+                        <span>Complaints: <strong id="prescPatientSymptoms">—</strong></span>
+                        <span id="prescAllergyBanner" class="allergy-alert-banner is-clear" style="margin:0;padding:3px 10px;font-size:11.5px;">🛡️ <strong>Allergies:</strong> <span id="prescAllergyText">None</span></span>
+                    </div>
+                    <div class="erx-ribbon-actions">
+                        <button class="btn btn-outline btn-xs ai-helper-button" type="button" onclick="organizePatientSymptoms()">AI ✨ Organize</button>
+                        <button class="btn btn-outline btn-xs ai-helper-button" type="button" onclick="draftSoapNoteWithAi()">AI ✨ SOAP</button>
+                        <button class="btn btn-outline btn-xs" type="button" onclick="const d=document.getElementById('pastRecordsSection');if(d){d.open=!d.open;}">📋 Past Rx</button>
+                    </div>
+                    <div class="ai-helper-status" id="symptomOrganizerStatus" role="status" style="width:100%;margin:0;"></div>
+                </div>
+
+                <details id="pastRecordsSection" class="rx-step-box" style="margin-bottom:8px;padding:8px 12px;">
+                    <summary style="font-size:11.5px;font-weight:800;cursor:pointer;color:var(--primary);">📋 Past Prescriptions &amp; Print History</summary>
+                    <div id="pastRecordsList" style="margin-top:6px;max-height:110px;overflow-y:auto;">
+                        <p style="color:var(--text-muted);font-size:12.5px;margin:0;">No past records found</p>
+                    </div>
+                </details>
+
                 <div class="erx-workspace-grid">
-                    <!-- LEFT ZONE: Patient Context, Vitals, Diagnosis & Advice -->
+                    <!-- LEFT ZONE: Diagnosis, Vitals, Tests, Follow-up & Advice (Zero-Scroll Fit) -->
                     <div class="erx-pane">
-                        <div class="prescription-patient-summary" style="margin-bottom:0;padding:12px 14px;">
-                            <div>
-                                <div style="font-size:11px;color:var(--text-muted);">Patient</div>
-                                <div style="font-weight:700;" id="prescPatientName">—</div>
-                            </div>
-                            <div>
-                                <div style="font-size:11px;color:var(--text-muted);">Age</div>
-                                <div style="font-weight:700;" id="prescPatientAge">—</div>
-                            </div>
-                            <div style="grid-column:1/-1;">
-                                <div style="font-size:11px;color:var(--text-muted);">Chief Complaints</div>
-                                <div style="font-weight:700;" id="prescPatientSymptoms">—</div>
-                                <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
-                                    <button class="btn btn-outline btn-xs ai-helper-button" type="button" onclick="organizePatientSymptoms()">AI ✨ Organize Notes</button>
-                                    <button class="btn btn-outline btn-xs ai-helper-button" type="button" onclick="draftSoapNoteWithAi()">AI ✨ SOAP Draft</button>
+                        <div class="rx-step-box" style="margin-bottom:0;padding:10px 12px;">
+                            <div class="form-row" style="gap:8px;">
+                                <div class="form-group" style="margin-bottom:6px;">
+                                    <label class="form-label" style="font-size:11.5px;margin-bottom:3px;">Diagnosis *</label>
+                                    <input type="text" id="prescDiagnosis" class="form-input" style="min-height:32px;padding:4px 10px;font-size:12.5px;" placeholder="e.g. Viral Fever" required>
                                 </div>
-                                <div class="ai-helper-status" id="symptomOrganizerStatus" role="status"></div>
-                            </div>
-                        </div>
-
-                        <div id="prescAllergyBanner" class="allergy-alert-banner is-clear" style="margin-bottom:0;padding:8px 12px;font-size:12px;">
-                            <span>🛡️ <strong>Allergies:</strong> <span id="prescAllergyText">None recorded — confirm before prescribing.</span></span>
-                        </div>
-
-                        <div class="rx-step-box" style="margin-bottom:0;padding:12px;">
-                            <div class="rx-step-heading" style="margin-bottom:8px;">
-                                <span>Diagnosis, Allergies &amp; Vitals</span>
-                            </div>
-                            <div class="form-row" style="gap:10px;">
-                                <div class="form-group" style="margin-bottom:8px;">
-                                    <label class="form-label" style="font-size:12px;">Diagnosis *</label>
-                                    <input type="text" id="prescDiagnosis" class="form-input" style="min-height:36px;font-size:13px;" placeholder="e.g. Viral Fever" required>
-                                </div>
-                                <div class="form-group" style="margin-bottom:8px;">
-                                    <label class="form-label" style="font-size:12px;">Known Allergies</label>
-                                    <input type="text" id="prescAllergies" class="form-input" style="min-height:36px;font-size:13px;" placeholder="e.g. Penicillin (or None)" oninput="updatePrescAllergyBanner(this.value)">
+                                <div class="form-group" style="margin-bottom:6px;">
+                                    <label class="form-label" style="font-size:11.5px;margin-bottom:3px;">Known Allergies</label>
+                                    <input type="text" id="prescAllergies" class="form-input" style="min-height:32px;padding:4px 10px;font-size:12.5px;" placeholder="Penicillin / None" oninput="updatePrescAllergyBanner(this.value)">
                                 </div>
                             </div>
                             <div class="erx-vitals-compact">
@@ -483,41 +479,31 @@
                             </div>
                         </div>
 
-                        <div class="rx-step-box" style="margin-bottom:0;padding:12px;">
-                            <div class="form-row" style="gap:10px;">
-                                <div class="form-group" style="margin-bottom:8px;">
-                                    <label class="form-label" style="font-size:12px;">Tests Recommended</label>
-                                    <input type="text" id="prescTests" class="form-input" style="min-height:36px;font-size:13px;" placeholder="e.g. CBC, RBS">
+                        <div class="rx-step-box" style="margin-bottom:0;padding:10px 12px;">
+                            <div class="form-row" style="gap:8px;">
+                                <div class="form-group" style="margin-bottom:6px;">
+                                    <label class="form-label" style="font-size:11.5px;margin-bottom:3px;">Tests Recommended</label>
+                                    <input type="text" id="prescTests" class="form-input" style="min-height:32px;padding:4px 10px;font-size:12.5px;" placeholder="e.g. CBC, RBS">
                                 </div>
-                                <div class="form-group" style="margin-bottom:8px;">
-                                    <label class="form-label" style="font-size:12px;">Next Follow-up</label>
-                                    <input type="date" id="prescFollowUp" class="form-input" style="min-height:36px;font-size:13px;">
+                                <div class="form-group" style="margin-bottom:6px;">
+                                    <label class="form-label" style="font-size:11.5px;margin-bottom:3px;">Next Follow-up</label>
+                                    <input type="date" id="prescFollowUp" class="form-input" style="min-height:32px;padding:4px 10px;font-size:12.5px;">
                                 </div>
                             </div>
                             <div class="form-group" style="margin-bottom:0;">
-                                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
-                                    <label class="form-label" style="margin:0;font-size:12px;">Clinical Advice &amp; Instructions</label>
+                                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:3px;">
+                                    <label class="form-label" style="margin:0;font-size:11.5px;">Clinical Advice &amp; Instructions</label>
                                     <button type="button" id="voiceDictateBtn" class="btn btn-outline btn-xs" onclick="toggleVoiceDictation()">🎙️ Voice Dictate</button>
                                 </div>
-                                <textarea id="prescNotes" class="form-textarea" style="min-height:58px;font-size:12.5px;" placeholder="Diet advice, warning signs, or click Voice Dictate..."></textarea>
+                                <textarea id="prescNotes" class="form-textarea" style="min-height:48px;padding:6px 10px;font-size:12.5px;" placeholder="Diet advice, warning signs, or click Voice Dictate..."></textarea>
                             </div>
                         </div>
-
-                        <details id="pastRecordsSection" class="rx-step-box" style="margin-bottom:0;padding:10px 12px;">
-                            <summary style="font-size:12px;font-weight:800;cursor:pointer;color:var(--primary);">📋 Past Records &amp; Print History (click to expand)</summary>
-                            <div id="pastRecordsList" style="margin-top:8px;max-height:130px;overflow-y:auto;">
-                                <p style="color:var(--text-muted);font-size:13px;margin:0;">No past records found</p>
-                            </div>
-                        </details>
                     </div>
 
                     <!-- RIGHT ZONE: Quick Templates + Keyboard-First Medicine Builder -->
                     <div class="erx-pane">
-                        <div class="rx-step-box" style="margin-bottom:0;padding:12px;">
-                            <div class="rx-step-heading" style="margin-bottom:8px;">
-                                <span>1-Click Regimen Templates</span>
-                                <span style="font-size:11px;font-weight:600;text-transform:none;color:var(--text-muted);">Auto-fills Diagnosis, Rx &amp; Advice</span>
-                            </div>
+                        <div class="rx-step-box" style="margin-bottom:0;padding:8px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                            <span style="font-size:11px;font-weight:800;text-transform:uppercase;color:var(--primary);">1-Click Templates:</span>
                             <div style="display:flex;gap:6px;flex-wrap:wrap;">
                                 <button type="button" class="rx-preset-chip" onclick="applyConsultationTemplate('viral_fever')">🤒 Viral Fever</button>
                                 <button type="button" class="rx-preset-chip" onclick="applyConsultationTemplate('urti')">🤧 Cold / URTI</button>
@@ -526,9 +512,9 @@
                             </div>
                         </div>
 
-                        <div class="rx-step-box" style="margin-bottom:0;padding:12px;">
-                            <div class="rx-step-heading" style="margin-bottom:8px;">
-                                <span>Prescribed Medicines (500 Tablets Search)</span>
+                        <div class="rx-step-box" style="margin-bottom:0;padding:10px 12px;">
+                            <div class="rx-step-heading" style="margin-bottom:6px;">
+                                <span>Prescribed Medicines (Type + Enter to Pick)</span>
                                 <button type="button" class="btn btn-primary btn-xs" onclick="addMedicineRow(true)">+ Add Medicine</button>
                             </div>
 
@@ -575,7 +561,7 @@
                                 </div>
                             </div>
                             <datalist id="commonMedicines"></datalist>
-                            <div class="rx-preset-bar" style="margin-top:8px;">
+                            <div class="rx-preset-bar" style="margin-top:6px;">
                                 <span style="font-size:11px;font-weight:700;color:var(--text-muted);align-self:center;">Quick Dose → Last Row:</span>
                                 <button type="button" class="rx-preset-chip" onclick="applyMedicinePreset('1-0-1', 'After food', 5)">1-0-1 · After · 5d</button>
                                 <button type="button" class="rx-preset-chip" onclick="applyMedicinePreset('1-0-0', 'Before food', 7)">1-0-0 · Empty · 7d</button>
@@ -759,8 +745,8 @@
 
 <!-- App Scripts -->
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
-<script src="js/firestore.js?v=20261204e"></script>
-<script src="js/auth.js?v=20261204e"></script>
-<script src="js/dashboard.js?v=20261204e"></script>
+<script src="js/firestore.js?v=20261204f"></script>
+<script src="js/auth.js?v=20261204f"></script>
+<script src="js/dashboard.js?v=20261204f"></script>
 </body>
 </html>
