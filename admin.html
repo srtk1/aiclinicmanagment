@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Admin Dashboard | Ayuker Clinic</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230f2f26'/><text x='50' y='72' text-anchor='middle' font-family='Georgia' font-size='68' fill='%23e4c27d'>A</text></svg>">
-    <link rel="stylesheet" href="assets/css/main.css?v=20261204">
+    <link rel="stylesheet" href="assets/css/main.css?v=20261204b">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="assets/css/portals.css?v=20261204">
+    <link rel="stylesheet" href="assets/css/portals.css?v=20261204b">
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 </head>
 <body class="portal-shell portal-admin">
@@ -158,6 +158,20 @@
                             <div class="stat-card-value" id="statOnline">—</div>
                         </div>
                     </div>
+                    <div class="stat-card animate-in">
+                        <div class="stat-card-icon green">💰</div>
+                        <div class="stat-card-info">
+                            <div class="stat-card-label">Today's Revenue</div>
+                            <div class="stat-card-value" id="statTodayRevenue">₹0</div>
+                        </div>
+                    </div>
+                    <div class="stat-card animate-in">
+                        <div class="stat-card-icon amber">🧾</div>
+                        <div class="stat-card-info">
+                            <div class="stat-card-label">Pending Dues</div>
+                            <div class="stat-card-value" id="statPendingDues">₹0</div>
+                        </div>
+                    </div>
                 </div>
 
                 <!-- Recent Appointments -->
@@ -209,6 +223,11 @@
                         <option value="online">Online</option>
                         <option value="follow-up">Follow-up</option>
                         <option value="emergency">Emergency</option>
+                    </select>
+                    <select class="filter-select" id="apptDateFilter" onchange="filterAppointments()">
+                        <option value="">All Dates</option>
+                        <option value="today">Today</option>
+                        <option value="upcoming">Upcoming</option>
                     </select>
                     <button class="btn btn-outline btn-sm" onclick="exportCSV('appointments')">📥 Export CSV</button>
                 </div>
@@ -911,6 +930,39 @@
     </div>
 </div>
 
+<!-- Reschedule / Reassign Appointment Modal -->
+<div class="modal-overlay" id="rescheduleModal">
+    <div class="modal modal-sm">
+        <div class="modal-header">
+            <h3 class="modal-title">📅 Reschedule / Reassign</h3>
+            <button class="modal-close" onclick="closeModal('rescheduleModal')">✕</button>
+        </div>
+        <div class="modal-body">
+            <form id="rescheduleForm">
+                <input type="hidden" id="reschedApptId">
+                <div class="form-group">
+                    <label class="form-label">Assign Doctor</label>
+                    <select id="reschedDoctor" class="form-select"></select>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label">New Date *</label>
+                        <input type="date" id="reschedDate" class="form-input" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">New Time *</label>
+                        <input type="time" id="reschedTime" class="form-input" required>
+                    </div>
+                </div>
+            </form>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-outline" onclick="closeModal('rescheduleModal')">Cancel</button>
+            <button class="btn btn-primary" type="button" onclick="saveReschedule()">💾 Save Changes</button>
+        </div>
+    </div>
+</div>
+
 <!-- NOTIFICATIONS PANEL -->
 <div class="notif-panel" id="notifPanel">
     <div class="notif-panel-header">
@@ -939,8 +991,8 @@
 
 <!-- App Scripts -->
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
-<script src="js/firestore.js?v=20261204"></script>
-<script src="js/auth.js?v=20261204"></script>
-<script src="js/dashboard.js?v=20261204"></script>
+<script src="js/firestore.js?v=20261204b"></script>
+<script src="js/auth.js?v=20261204b"></script>
+<script src="js/dashboard.js?v=20261204b"></script>
 </body>
 </html>

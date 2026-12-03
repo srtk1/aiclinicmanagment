@@ -594,7 +594,7 @@ function renderAdminAppointments(appts) {
     // All Appointments
     if (allBody) {
         allBody.innerHTML = sorted.map(a => `
-            <tr data-status="${escapeHtml((a.status || 'pending').toLowerCase())}" data-type="${escapeHtml((a.type || 'online').toLowerCase())}">
+            <tr data-status="${escapeHtml((a.status || 'pending').toLowerCase())}" data-type="${escapeHtml((a.type || 'online').toLowerCase())}" data-date="${escapeHtml(a.date || '')}">
                 <td>
                     <strong>${escapeHtml(a.patientName || a.name || 'Patient')}</strong>
                     ${a.phone ? `<br><small style="color:var(--text-muted);">${escapeHtml(a.phone)}</small>` : ''}
@@ -607,6 +607,7 @@ function renderAdminAppointments(appts) {
                 <td>
                     <div style="display:flex;gap:6px;flex-wrap:wrap;">
                         ${a.status !== 'completed' ? `<button class="btn btn-success btn-xs" onclick="updateAppointmentStatus('${a.id}', 'completed')">✓ Done</button>` : ''}
+                        ${a.status !== 'completed' && a.status !== 'cancelled' ? `<button class="btn btn-outline btn-xs" onclick="openRescheduleModal('${a.id}')">📅 Resched</button>` : ''}
                         ${a.status !== 'cancelled' ? `<button class="btn btn-danger btn-xs" onclick="updateAppointmentStatus('${a.id}', 'cancelled')">✕ Cancel</button>` : ''}
                     </div>
                 </td>
@@ -1809,14 +1810,20 @@ window.filterAppointments = function () {
     const queryText = (document.getElementById('apptSearch')?.value || '').trim().toLowerCase();
     const status = normalizeStatusForFilter(document.getElementById('apptStatusFilter')?.value || '');
     const type = (document.getElementById('apptTypeFilter')?.value || '').toLowerCase();
+    const dateScope = (document.getElementById('apptDateFilter')?.value || '').toLowerCase();
+    const today = getLocalDateString();
     document.querySelectorAll('#allAppointmentsBody tr').forEach(row => {
         const text = row.textContent.toLowerCase();
         const rowStatus = normalizeStatusForFilter(row.dataset.status || '');
         const rowType = (row.dataset.type || '').toLowerCase();
+        const rowDate = row.dataset.date || '';
         const matchesText = !queryText || text.includes(queryText);
         const matchesStatus = !status || (rowStatus ? rowStatus === status : text.includes(status));
         const matchesType = !type || (rowType ? rowType === type : text.includes(type));
-        row.style.display = matchesText && matchesStatus && matchesType ? '' : 'none';
+        const matchesDate = !dateScope
+            || (dateScope === 'today' && rowDate === today)
+            || (dateScope === 'upcoming' && rowDate >= today);
+        row.style.display = matchesText && matchesStatus && matchesType && matchesDate ? '' : 'none';
     });
 };
 
@@ -1896,6 +1903,11 @@ function initDoctorDashboard() {
         snapshot.forEach(doc => doctors.push({ id: doc.id, ...doc.data() }));
         cachedDoctors = doctors;
         populateDoctorSelects(doctors);
+        const statusToggle = document.getElementById('doctorStatusToggle');
+        const myDoc = doctors.find(d => d.id === currentUserData?.uid);
+        if (statusToggle && myDoc?.availabilityStatus) {
+            statusToggle.value = myDoc.availabilityStatus;
+        }
     }, err => window.reportFirestoreError('doctors_info', err));
 
     // 3. Medical Records Stream
@@ -2690,16 +2702,22 @@ function renderPatientAppointments(appts) {
     if (upcomingContainer) {
         if (upcoming.length > 0) {
             const next = upcoming[0];
+            const statusLabel = next.status === 'in-consultation' || next.status === 'in-progress'
+                ? '🟢 DOCTOR IN CONSULTATION'
+                : next.status === 'waiting'
+                    ? '⏳ IN QUEUE'
+                    : 'UPCOMING CONSULTATION';
             upcomingContainer.innerHTML = `
                 <div style="background:linear-gradient(135deg,#164235,#0f2f26);color:#fffdf8;border:1px solid rgba(201,153,63,0.4);padding:24px;border-radius:var(--radius-lg);margin-bottom:12px;">
-                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-                        <span class="badge" style="background:rgba(255,255,255,0.25);color:#fff;font-weight:700;">UPCOMING CONSULTATION</span>
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;flex-wrap:wrap;">
+                        <span class="badge" style="background:rgba(255,255,255,0.25);color:#fff;font-weight:700;">${statusLabel}</span>
                         <span style="font-size:13px;opacity:0.9;">Dr. ${escapeHtml(next.doctorName || 'General Physician')}</span>
                     </div>
                     <h3 style="font-size:22px;font-weight:800;margin:4px 0 8px 0;">📅 ${escapeHtml(next.date || 'Today')} at ${escapeHtml(next.time || '10:00 AM')}</h3>
                     <div style="font-size:14px;opacity:0.85;margin-bottom:16px;">Reason: ${escapeHtml(next.symptoms || 'General Checkup')}</div>
-                    <div style="display:flex;gap:10px;">
-                        <button class="btn btn-light btn-sm" style="color:var(--primary);font-weight:700;" onclick="cancelAppointment('${next.id}')">Cancel Appointment</button>
+                    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                        <button class="btn btn-light btn-sm" style="color:var(--primary);font-weight:700;" onclick="openRescheduleModal('${next.id}')">📅 Reschedule</button>
+                        <button class="btn btn-outline btn-sm" style="color:#fffdf8;border-color:rgba(255,255,255,0.35);" onclick="cancelAppointment('${next.id}')">Cancel Appointment</button>
                     </div>
                 </div>
             `;
@@ -2730,7 +2748,10 @@ function renderPatientAppointments(appts) {
                 <td><span class="badge ${getStatusBadgeClass(a.status)}">${escapeHtml(a.status || 'Pending')}</span></td>
                 <td>
                     ${a.status !== 'cancelled' && a.status !== 'completed' ? `
-                        <button class="btn btn-danger btn-xs" onclick="cancelAppointment('${a.id}')">Cancel</button>
+                        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                            <button class="btn btn-outline btn-xs" onclick="openRescheduleModal('${a.id}')">📅 Reschedule</button>
+                            <button class="btn btn-danger btn-xs" onclick="cancelAppointment('${a.id}')">Cancel</button>
+                        </div>
                     ` : '—'}
                 </td>
             </tr>
@@ -2743,22 +2764,38 @@ function renderPatientDoctors(doctors) {
     if (!list) return;
     const availableDoctors = doctors.filter(doctor => doctor.status !== 'inactive' && doctor.roleVerified === true);
 
+    const specFilter = document.getElementById('patDocSpecFilter');
+    if (specFilter) {
+        const currentVal = specFilter.value;
+        const specs = Array.from(new Set(availableDoctors.map(d => d.specialty || d.specialization || 'General Physician').filter(Boolean))).sort();
+        specFilter.innerHTML = `<option value="">All Specialties</option>` + specs.map(s => `<option value="${escapeHtml(s.toLowerCase())}">${escapeHtml(s)}</option>`).join('');
+        if (currentVal) specFilter.value = currentVal;
+    }
+
     if (!availableDoctors.length) {
         list.innerHTML = `<div class="empty-state" style="grid-column: 1/-1;padding:40px;"><span class="empty-state-text">No doctors currently listed. Please check back shortly.</span></div>`;
         return;
     }
 
-    list.innerHTML = availableDoctors.map(d => `
-        <div class="card doc-card" style="padding:22px;border-radius:var(--radius-lg);box-shadow:var(--shadow-sm);display:flex;flex-direction:column;justify-content:space-between;">
+    list.innerHTML = availableDoctors.map(d => {
+        const spec = d.specialty || d.specialization || 'General Physician';
+        const availState = d.availabilityStatus || 'available';
+        const availLabel = availState === 'busy' ? '🔴 Busy' : availState === 'break' ? '🟡 On Break' : '🟢 Available';
+        const availBadge = availState === 'busy' ? 'badge-red' : availState === 'break' ? 'badge-amber' : 'badge-green';
+        return `
+        <div class="card doc-card" data-specialty="${escapeHtml(spec.toLowerCase())}" data-name="${escapeHtml((d.name || '').toLowerCase())}" style="padding:22px;border-radius:var(--radius-lg);box-shadow:var(--shadow-sm);display:flex;flex-direction:column;justify-content:space-between;">
             <div>
-                <div style="display:flex;align-items:center;gap:14px;margin-bottom:14px;">
-                    <div style="width:50px;height:50px;background:linear-gradient(135deg,#164235,#0f2f26);color:#e4c27d;border:1px solid rgba(201,153,63,0.4);border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;flex-shrink:0;">
-                        🩺
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px;">
+                    <div style="display:flex;align-items:center;gap:14px;">
+                        <div style="width:50px;height:50px;background:linear-gradient(135deg,#164235,#0f2f26);color:#e4c27d;border:1px solid rgba(201,153,63,0.4);border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;flex-shrink:0;">
+                            🩺
+                        </div>
+                        <div>
+                            <h3 style="font-size:17px;font-weight:700;margin:0;">Dr. ${escapeHtml(d.name || 'Specialist')}</h3>
+                            <div style="font-size:13px;color:var(--primary);font-weight:600;margin-top:2px;">${escapeHtml(spec)}</div>
+                        </div>
                     </div>
-                    <div>
-                        <h3 style="font-size:17px;font-weight:700;margin:0;">Dr. ${escapeHtml(d.name || 'Specialist')}</h3>
-                        <div style="font-size:13px;color:var(--primary);font-weight:600;margin-top:2px;">${escapeHtml(d.specialty || d.specialization || 'General Physician')}</div>
-                    </div>
+                    <span class="badge ${availBadge}">${availLabel}</span>
                 </div>
                 <div style="font-size:13px;color:var(--text-secondary);display:flex;flex-direction:column;gap:6px;background:var(--bg-input);padding:12px;border-radius:var(--radius-md);margin-bottom:14px;">
                     <div>📍 <strong>Room:</strong> ${escapeHtml(d.room || 'Not listed')}</div>
@@ -2771,7 +2808,8 @@ function renderPatientDoctors(doctors) {
                 📅 Book Consultation
             </button>
         </div>
-    `).join('');
+    `;
+    }).join('');
 
     list.querySelectorAll('[data-book-doctor]').forEach(button => {
         button.addEventListener('click', () => {
@@ -2785,6 +2823,7 @@ function renderPatientDoctors(doctors) {
             );
         });
     });
+    if (typeof window.filterPatientDoctors === 'function') window.filterPatientDoctors();
 }
 
 function renderPatientRecords(records) {
@@ -2792,16 +2831,38 @@ function renderPatientRecords(records) {
     const statMyRecords = document.getElementById('statMyRecords');
     if (statMyRecords) statMyRecords.textContent = records.length;
 
+    const sortedRecords = [...(records || [])].sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
     const snapVitals = document.getElementById('snapVitals');
     if (snapVitals) {
-        const latestWithVitals = [...records]
-            .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')))
-            .find(r => r.vitals && Object.values(r.vitals).some(Boolean));
+        const latestWithVitals = sortedRecords.find(r => r.vitals && Object.values(r.vitals).some(Boolean));
         if (latestWithVitals) {
             const v = latestWithVitals.vitals;
             snapVitals.textContent = [v.bp && `BP ${v.bp}`, v.pulse && `${v.pulse}bpm`, v.temp && `${v.temp}°F`].filter(Boolean).join(' · ') || 'Recorded';
         } else {
             snapVitals.textContent = 'No vitals yet';
+        }
+    }
+
+    const activeMedsCard = document.getElementById('activeMedsCard');
+    if (activeMedsCard) {
+        const latestRx = sortedRecords[0];
+        if (!latestRx || !(latestRx.medicines || []).length) {
+            activeMedsCard.innerHTML = `<div class="empty-state" style="padding:20px;"><span class="empty-state-text">Your current prescribed medicines and follow-up dates will appear here.</span></div>`;
+        } else {
+            const medsHtml = (latestRx.medicines || []).map(m => {
+                const doseStr = [m.frequency || m.dosage, m.timing, m.duration || (m.days ? `${m.days} days` : '')].filter(Boolean).join(' · ');
+                return `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px dashed var(--border);">
+                    <div><strong>${escapeHtml(m.name || 'Medicine')}</strong>${m.genericName ? ` <small style="color:var(--text-muted);">(${escapeHtml(m.genericName)})</small>` : ''}</div>
+                    <span class="badge badge-blue">${escapeHtml(doseStr || 'As directed')}</span>
+                </div>`;
+            }).join('');
+            activeMedsCard.innerHTML = `
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
+                    <span style="font-size:13px;color:var(--text-secondary);">Latest Rx (${escapeHtml(latestRx.date || 'Recent')}) — <strong>${escapeHtml(latestRx.diagnosis || 'Consultation')}</strong></span>
+                    ${latestRx.followUpDate ? `<span class="badge badge-amber">📅 Follow-up: ${escapeHtml(latestRx.followUpDate)}</span>` : ''}
+                </div>
+                ${medsHtml}
+            `;
         }
     }
 
@@ -2818,7 +2879,7 @@ function renderPatientRecords(records) {
         return;
     }
 
-    list.innerHTML = records.map(r => renderPrescriptionPadMarkup(r, false)).join('');
+    list.innerHTML = sortedRecords.map(r => renderPrescriptionPadMarkup(r, false)).join('');
 }
 
 window.summarizePatientRecordsLocally = async function () {
@@ -3729,6 +3790,8 @@ function updateBillingStats(invoices) {
     if (document.getElementById('billStatCollected')) document.getElementById('billStatCollected').textContent = `₹${collected.toFixed(0)}`;
     if (document.getElementById('billStatPending')) document.getElementById('billStatPending').textContent = `₹${pending.toFixed(0)}`;
     if (document.getElementById('billStatToday')) document.getElementById('billStatToday').textContent = `₹${todayCollected.toFixed(0)}`;
+    if (document.getElementById('statTodayRevenue')) document.getElementById('statTodayRevenue').textContent = `₹${todayCollected.toFixed(0)}`;
+    if (document.getElementById('statPendingDues')) document.getElementById('statPendingDues').textContent = `₹${pending.toFixed(0)}`;
 }
 
 function renderBillingInvoices(invoices) {
@@ -4589,4 +4652,269 @@ window.downloadInvoicePdf = function (invoiceId) {
 
     doc.save(`${inv.invoiceNumber || 'Invoice'}.pdf`);
     showToast('Receipt Downloaded', 'Invoice PDF saved to your device.', 'success');
+};
+
+window.openRescheduleModal = function (apptId) {
+    const appt = cachedAppointments.find(a => a.id === apptId);
+    if (!appt) {
+        showToast('Not Found', 'Appointment details could not be loaded.', 'error');
+        return;
+    }
+    const idEl = document.getElementById('reschedApptId');
+    const docEl = document.getElementById('reschedDoctor');
+    const dateEl = document.getElementById('reschedDate');
+    const timeEl = document.getElementById('reschedTime');
+    if (idEl) idEl.value = appt.id;
+    if (docEl) {
+        const activeDocs = (cachedDoctors || []).filter(d => d.status !== 'inactive' && d.roleVerified === true);
+        docEl.innerHTML = activeDocs.map(d =>
+            `<option value="${escapeHtml(d.id)}">Dr. ${escapeHtml(d.name)} (${escapeHtml(d.specialty || d.specialization || 'General')})</option>`
+        ).join('');
+        if (appt.doctorId) docEl.value = appt.doctorId;
+    }
+    if (dateEl) {
+        dateEl.min = getLocalDateString();
+        dateEl.value = appt.date || getLocalDateString();
+    }
+    if (timeEl) timeEl.value = appt.time || '10:00';
+    openModal('rescheduleModal');
+};
+
+window.saveReschedule = async function () {
+    const apptId = document.getElementById('reschedApptId')?.value;
+    const date = document.getElementById('reschedDate')?.value;
+    const time = document.getElementById('reschedTime')?.value;
+    const docSelect = document.getElementById('reschedDoctor');
+    if (!apptId || !date || !time || !window.db) {
+        showToast('Missing Details', 'Please choose both date and time.', 'warning');
+        return;
+    }
+
+    const appt = cachedAppointments.find(a => a.id === apptId);
+    if (!appt) return;
+    const today = getLocalDateString();
+    if (date < today || new Date(`${date}T${time}`) <= new Date()) {
+        showToast('Invalid Time', 'Choose a future date and time.', 'warning');
+        return;
+    }
+
+    const canChangeDoctor = docSelect && (currentAccountRole === 'admin' || currentRole === 'receptionist') && docSelect.value;
+    const newDoctorId = canChangeDoctor ? docSelect.value : appt.doctorId;
+    const newDoctorObj = (cachedDoctors || []).find(d => d.id === newDoctorId);
+    const newSlotId = `${newDoctorId}_${date}_${time}`;
+
+    try {
+        await window.db.runTransaction(async transaction => {
+            const apptRef = window.db.collection('appointments').doc(apptId);
+            const apptSnap = await transaction.get(apptRef);
+            if (!apptSnap.exists) throw new Error('missing-appt');
+            const oldData = apptSnap.data() || {};
+            const oldSlotId = oldData.slotId;
+
+            if (newSlotId !== oldSlotId) {
+                const newSlotRef = window.db.collection('appointment_slots').doc(newSlotId);
+                const newSlotSnap = await transaction.get(newSlotRef);
+                if (newSlotSnap.exists) throw new Error('appointment-slot-taken');
+                if (oldSlotId) {
+                    transaction.delete(window.db.collection('appointment_slots').doc(oldSlotId));
+                }
+                transaction.set(newSlotRef, {
+                    doctorId: newDoctorId,
+                    date,
+                    time,
+                    appointmentId: apptId,
+                    createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                });
+            }
+
+            const patch = {
+                date,
+                time,
+                slotId: newSlotId,
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+            };
+            if (canChangeDoctor && newDoctorObj) {
+                patch.doctorId = newDoctorId;
+                patch.doctorName = newDoctorObj.name || oldData.doctorName || '';
+                patch.department = newDoctorObj.specialty || newDoctorObj.specialization || oldData.department || '';
+            }
+            transaction.update(apptRef, patch);
+        });
+
+        await window.createNotification({
+            patientUid: appt.patientUid || '',
+            doctorId: newDoctorId || '',
+            targetRole: 'admin',
+            title: '📅 Appointment Rescheduled',
+            message: `${appt.patientName || 'Patient'} rescheduled with Dr. ${newDoctorObj?.name || appt.doctorName || 'Doctor'} to ${date} at ${time}.`,
+            type: 'booking'
+        });
+        logActivity(currentUserData?.uid, `RESCHEDULE_APPOINTMENT: ${apptId} -> ${date} ${time}`, currentAccountRole || currentRole);
+        showToast('Rescheduled', `Appointment moved to ${date} at ${time}.`, 'success');
+        closeModal('rescheduleModal');
+    } catch (e) {
+        if (e.message === 'appointment-slot-taken') {
+            showToast('Slot Taken', 'That doctor slot is already booked. Pick another time.', 'warning');
+        } else {
+            showToast('Error', e.message || 'Could not reschedule appointment.', 'error');
+        }
+    }
+};
+
+window.updateDoctorAvailabilityStatus = async function (status) {
+    if (!window.db || !currentUserData?.uid) return;
+    try {
+        await window.db.collection('doctors_info').doc(currentUserData.uid).update({
+            availabilityStatus: status,
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+        const label = status === 'busy' ? 'In Session / Busy' : status === 'break' ? 'On Break' : 'Available';
+        showToast('Status Updated', `Your live status is now ${label}.`, 'success');
+    } catch (e) {
+        showToast('Update Failed', e.message || 'Could not update status.', 'error');
+    }
+};
+
+window.applyConsultationTemplate = function (key) {
+    const templates = {
+        viral_fever: {
+            diagnosis: 'Acute Viral Fever',
+            tests: 'CBC, Malaria / Dengue NS1 (if fever persists > 3 days)',
+            followUpDays: 3,
+            notes: 'Maintain plenty of oral fluids / ORS. Tepid sponging if fever > 101°F. Take adequate rest.',
+            meds: [
+                { name: 'Dolo 650', strength: '650 mg', dosage: '1 tablet', frequency: '1-0-1 / SOS', timing: 'After food', days: '3', instructions: 'Take for fever > 100°F' },
+                { name: 'Pan-D', strength: '40 mg + 30 mg', dosage: '1 capsule', frequency: '1-0-0 / OD', timing: 'Before food', days: '5', instructions: 'Before breakfast' }
+            ]
+        },
+        urti: {
+            diagnosis: 'Upper Respiratory Tract Infection (URTI)',
+            tests: 'None required initially unless symptoms worsen',
+            followUpDays: 5,
+            notes: 'Warm saline gargles twice daily. Steam inhalation. Avoid chilled drinks.',
+            meds: [
+                { name: 'Montair LC', strength: '10 mg + 5 mg', dosage: '1 tablet', frequency: '0-0-1 / HS', timing: 'After food', days: '5', instructions: 'At bedtime' },
+                { name: 'Dolo 650', strength: '650 mg', dosage: '1 tablet', frequency: '1-0-1 / SOS', timing: 'After food', days: '3', instructions: 'For body ache or fever' }
+            ]
+        },
+        gastritis: {
+            diagnosis: 'Acute Gastritis / GERD',
+            tests: 'LFT / Ultrasound Abdomen (if persistent)',
+            followUpDays: 7,
+            notes: 'Avoid spicy, oily foods, tea/coffee on empty stomach. Eat small frequent meals and avoid lying down for 2 hours after dinner.',
+            meds: [
+                { name: 'Pan 40', strength: '40 mg', dosage: '1 tablet', frequency: '1-0-0 / OD', timing: 'Before food', days: '14', instructions: '30 mins before breakfast' },
+                { name: 'Digene', strength: '10 ml', dosage: '2 tsp', frequency: '0-1-1', timing: 'After food', days: '7', instructions: 'After lunch and dinner if bloated' }
+            ]
+        },
+        htn: {
+            diagnosis: 'Essential Hypertension — Routine Review',
+            tests: 'Serum Creatinine, Electrolytes, Lipid Profile, ECG',
+            followUpDays: 30,
+            notes: 'Low salt diet (< 5g/day). Daily 30-min brisk walk. Monitor home BP twice weekly and maintain log.',
+            meds: [
+                { name: 'Telma 40', strength: '40 mg', dosage: '1 tablet', frequency: '1-0-0 / OD', timing: 'After food', days: '30', instructions: 'Continue morning dose daily' }
+            ]
+        }
+    };
+
+    const tpl = templates[key];
+    if (!tpl) return;
+    const diagEl = document.getElementById('prescDiagnosis');
+    const testsEl = document.getElementById('prescTests');
+    const followEl = document.getElementById('prescFollowUp');
+    const notesEl = document.getElementById('prescNotes');
+    if (diagEl) diagEl.value = tpl.diagnosis;
+    if (testsEl) testsEl.value = tpl.tests;
+    if (notesEl) notesEl.value = tpl.notes;
+    if (followEl) {
+        const dt = new Date();
+        dt.setDate(dt.getDate() + tpl.followUpDays);
+        followEl.value = getLocalDateString(dt);
+    }
+
+    const medList = document.getElementById('medicinesList');
+    if (medList) {
+        medList.innerHTML = '';
+        tpl.meds.forEach(m => {
+            medList.insertAdjacentHTML('beforeend', createMedicineEntryMarkup());
+            const row = medList.lastElementChild;
+            if (!row) return;
+            const nameInput = row.querySelector('.med-name');
+            if (nameInput) {
+                nameInput.value = m.name;
+                window.onMedicineNameInput(nameInput);
+            }
+            const strEl = row.querySelector('.med-strength');
+            const dosEl = row.querySelector('.med-dosage');
+            const frqEl = row.querySelector('.med-frequency');
+            const timEl = row.querySelector('.med-timing');
+            const dayEl = row.querySelector('.med-days');
+            const insEl = row.querySelector('.med-instructions');
+            if (strEl && !strEl.value) strEl.value = m.strength;
+            if (dosEl) dosEl.value = m.dosage;
+            if (frqEl) frqEl.value = m.frequency;
+            if (timEl) timEl.value = m.timing;
+            if (dayEl) dayEl.value = m.days;
+            if (insEl) insEl.value = m.instructions;
+        });
+    }
+    showToast('Template Loaded', `${tpl.diagnosis} template applied. Adjust doses as needed.`, 'success');
+};
+
+let activeSpeechRecognition = null;
+window.toggleVoiceDictation = function () {
+    const btn = document.getElementById('voiceDictateBtn');
+    const notesEl = document.getElementById('prescNotes');
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) {
+        showToast('Not Supported', 'Browser voice dictation requires Chrome or Edge.', 'warning');
+        return;
+    }
+
+    if (activeSpeechRecognition) {
+        activeSpeechRecognition.stop();
+        activeSpeechRecognition = null;
+        if (btn) btn.textContent = '🎙️ Voice Dictate';
+        return;
+    }
+
+    const rec = new SpeechRec();
+    rec.lang = 'en-IN';
+    rec.continuous = true;
+    rec.interimResults = false;
+    rec.onresult = event => {
+        if (!notesEl) return;
+        let transcript = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+            if (event.results[i].isFinal) transcript += event.results[i][0].transcript + ' ';
+        }
+        if (transcript.trim()) {
+            notesEl.value = (notesEl.value ? notesEl.value.trim() + ' ' : '') + transcript.trim();
+        }
+    };
+    rec.onerror = () => {
+        activeSpeechRecognition = null;
+        if (btn) btn.textContent = '🎙️ Voice Dictate';
+    };
+    rec.onend = () => {
+        activeSpeechRecognition = null;
+        if (btn) btn.textContent = '🎙️ Voice Dictate';
+    };
+    activeSpeechRecognition = rec;
+    rec.start();
+    if (btn) btn.textContent = '⏹️ Stop Dictating...';
+    showToast('Listening', 'Speak clinical advice or diet notes clearly into your mic.', 'info');
+};
+
+window.filterPatientDoctors = function () {
+    const query = (document.getElementById('patDocSearch')?.value || '').trim().toLowerCase();
+    const spec = (document.getElementById('patDocSpecFilter')?.value || '').trim().toLowerCase();
+    document.querySelectorAll('#doctorsList .doc-card').forEach(card => {
+        const text = card.textContent.toLowerCase();
+        const cardSpec = (card.dataset.specialty || '').toLowerCase();
+        const matchesQuery = !query || text.includes(query);
+        const matchesSpec = !spec || cardSpec === spec;
+        card.style.display = matchesQuery && matchesSpec ? '' : 'none';
+    });
 };

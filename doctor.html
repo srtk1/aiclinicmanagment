@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Doctor Dashboard | Ayuker Clinic</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230f2f26'/><text x='50' y='72' text-anchor='middle' font-family='Georgia' font-size='68' fill='%23e4c27d'>A</text></svg>">
-    <link rel="stylesheet" href="assets/css/main.css?v=20261204">
+    <link rel="stylesheet" href="assets/css/main.css?v=20261204b">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="assets/css/portals.css?v=20261204">
+    <link rel="stylesheet" href="assets/css/portals.css?v=20261204b">
 </head>
 <body class="portal-shell portal-doctor">
 <div class="app-layout">
@@ -142,9 +142,16 @@
 
             <!-- TAB: LIVE QUEUE -->
             <div id="tab-liveQueue" class="tab-content">
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
-                    <h2 style="font-size:20px;font-weight:700;">⚡ Live Patient Queue</h2>
-                    <span class="badge badge-waiting" id="queueCountBadge">0 waiting</span>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:20px;">
+                    <h2 style="font-size:26px;margin:0;">⚡ Live Patient Queue</h2>
+                    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                        <select id="doctorStatusToggle" class="filter-select" onchange="updateDoctorAvailabilityStatus(this.value)" title="Your clinic status">
+                            <option value="active">🟢 Available for Consults</option>
+                            <option value="busy">🟡 In Consultation / Busy</option>
+                            <option value="break">☕ On Short Break</option>
+                        </select>
+                        <span class="badge badge-waiting" id="queueCountBadge">0 waiting</span>
+                    </div>
                 </div>
                 <div class="queue-list" id="liveQueueList">
                     <div class="empty-state" style="padding:60px;">
@@ -401,7 +408,16 @@
             <hr style="border:none;border-top:1px dashed var(--border);margin:20px 0;">
 
             <!-- New Prescription Form -->
-            <h4 style="font-size:15px;font-weight:700;margin-bottom:12px;">✍️ New Prescription</h4>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+                <h4 style="font-size:15px;font-weight:700;margin:0;">✍️ New Prescription</h4>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                    <span style="font-size:11px;font-weight:700;color:var(--text-muted);">Quick Templates:</span>
+                    <button type="button" class="rx-preset-chip" onclick="applyConsultationTemplate('viral_fever')">🤒 Viral Fever</button>
+                    <button type="button" class="rx-preset-chip" onclick="applyConsultationTemplate('urti')">🤧 Cold / URTI</button>
+                    <button type="button" class="rx-preset-chip" onclick="applyConsultationTemplate('gastritis')">🔥 Acidity / GERD</button>
+                    <button type="button" class="rx-preset-chip" onclick="applyConsultationTemplate('htn')">❤️ HTN Review</button>
+                </div>
+            </div>
             <form id="prescriptionForm">
                 <input type="hidden" id="prescApptId">
                 <input type="hidden" id="prescPatientId">
@@ -522,8 +538,11 @@
                 </div>
 
                 <div class="form-group">
-                    <label class="form-label">Notes</label>
-                    <textarea id="prescNotes" class="form-textarea" placeholder="Additional instructions, follow-up dates, diet advice..."></textarea>
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
+                        <label class="form-label" style="margin:0;">Notes &amp; Advice</label>
+                        <button type="button" id="voiceDictateBtn" class="btn btn-outline btn-xs" onclick="toggleVoiceDictation()">🎙️ Voice Dictate</button>
+                    </div>
+                    <textarea id="prescNotes" class="form-textarea" placeholder="Additional instructions, diet advice, or use Voice Dictate / AI SOAP Draft..."></textarea>
                 </div>
             </form>
         </div>
@@ -696,8 +715,8 @@
 
 <!-- App Scripts -->
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
-<script src="js/firestore.js?v=20261204"></script>
-<script src="js/auth.js?v=20261204"></script>
-<script src="js/dashboard.js?v=20261204"></script>
+<script src="js/firestore.js?v=20261204b"></script>
+<script src="js/auth.js?v=20261204b"></script>
+<script src="js/dashboard.js?v=20261204b"></script>
 </body>
 </html>

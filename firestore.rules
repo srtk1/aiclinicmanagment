@@ -78,7 +78,8 @@ service cloud.firestore {
       allow update: if isAdmin() || isReceptionist() ||
         (isDoctor() && resource.data.doctorId == request.auth.uid) ||
         (isPatient() && resource.data.patientUid == request.auth.uid &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancelledAt', 'updatedAt']));
+          (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancelledAt', 'updatedAt']) ||
+           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['date', 'time', 'slotId', 'updatedAt'])));
       allow delete: if isAdmin();
     }
 
