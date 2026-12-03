@@ -124,8 +124,9 @@ window.switchTab = function (tabId) {
     // Update Header Title
     const pageTitle = document.getElementById('pageTitle');
     if (pageTitle) {
+        const isDoctorPage = (window.getCurrentPage?.() || window.location.pathname).toLowerCase().includes('doctor.html');
         const titles = {
-            overview: 'Dashboard Overview',
+            overview: isDoctorPage ? 'Overview & Prescription' : 'Dashboard Overview',
             appointments: 'Appointments Management',
             myAppointments: 'My Appointments',
             allAppointments: 'All Clinic Appointments',
