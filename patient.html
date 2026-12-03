@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Patient Dashboard | Ayuker Clinic</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230f2f26'/><text x='50' y='72' text-anchor='middle' font-family='Georgia' font-size='68' fill='%23e4c27d'>A</text></svg>">
-    <link rel="stylesheet" href="assets/css/main.css?v=20261204b">
+    <link rel="stylesheet" href="assets/css/main.css?v=20261204c">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="assets/css/portals.css?v=20261204b">
+    <link rel="stylesheet" href="assets/css/portals.css?v=20261204c">
 </head>
 <body class="portal-shell portal-patient">
 <div class="app-layout">
@@ -41,6 +41,7 @@
             <div class="sidebar-section-title">Health</div>
             <button class="sidebar-item" onclick="switchTab('myRecords')">
                 <span class="icon">📋</span> Medical Records
+                <span class="badge" id="recordsBadge" style="display:none;">NEW</span>
             </button>
             <button class="sidebar-item" onclick="switchTab('myBills')">
                 <span class="icon">💳</span> Bills & Receipts
@@ -92,34 +93,49 @@
 
             <!-- TAB: OVERVIEW -->
             <div id="tab-overview" class="tab-content active">
-                <!-- Welcome Banner -->
-                <div class="ai-card" style="margin-bottom:24px;">
-                    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;">
-                        <div>
-                            <h2 style="font-size:28px;color:var(--text-primary);margin-bottom:4px;">
-                                Welcome back, <span id="welcomeName">Patient</span>
-                            </h2>
-                            <p style="color:var(--text-secondary);font-size:14px;">Manage your appointments, prescriptions, vitals, and bills in one place.</p>
-                        </div>
-                        <button class="btn btn-primary" onclick="switchTab('bookAppointment')">📅 Book Appointment</button>
+                <!-- Live Rx Arrival Banner (auto-shown when doctor issues a prescription) -->
+                <div id="liveRxBanner" class="live-rx-alert-banner" hidden>
+                    <div>
+                        <strong style="font-size:15px;">💊 New Prescription Received!</strong>
+                        <div id="liveRxBannerText" style="font-size:13px;opacity:0.9;margin-top:2px;">Your doctor just issued a digital prescription.</div>
                     </div>
-                    <div class="health-snapshot-grid" id="patientHealthSnapshot">
-                        <div class="health-snapshot-item">
-                            <div class="health-snapshot-label">Blood Group</div>
-                            <div class="health-snapshot-value" id="snapBlood">—</div>
-                        </div>
-                        <div class="health-snapshot-item">
-                            <div class="health-snapshot-label">Known Allergies</div>
-                            <div class="health-snapshot-value" id="snapAllergies">None recorded</div>
-                        </div>
-                        <div class="health-snapshot-item">
-                            <div class="health-snapshot-label">Latest Vitals</div>
-                            <div class="health-snapshot-value" id="snapVitals">No vitals yet</div>
-                        </div>
-                        <div class="health-snapshot-item">
-                            <div class="health-snapshot-label">Pending Dues</div>
-                            <div class="health-snapshot-value" id="snapDues">₹0</div>
-                        </div>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                        <button type="button" class="btn btn-primary btn-sm" style="background:#d4a23f;color:#0f2f26;border:0;font-weight:800;" onclick="printLatestPatientRx()">🖨️ Print Rx Pad Now</button>
+                        <button type="button" class="btn btn-outline btn-sm" style="color:#fff;border-color:rgba(255,255,255,0.45);" onclick="switchTab('myRecords')">📋 Open Records</button>
+                    </div>
+                </div>
+
+                <!-- Enterprise Welcome Hero -->
+                <div class="portal-hero-strip">
+                    <div>
+                        <h2>Welcome back, <span id="welcomeName">Patient</span></h2>
+                        <p>Live queue updates, instant digital prescriptions, doctor booking &amp; billing receipts in one place.</p>
+                    </div>
+                    <div class="portal-hero-actions">
+                        <button type="button" class="btn btn-gold btn-sm" onclick="switchTab('bookAppointment')">📅 + Book Appointment</button>
+                        <button type="button" class="btn btn-glass btn-sm" id="heroPrintLatestRxBtn" onclick="printLatestPatientRx()" hidden>🖨️ Print Latest Rx</button>
+                        <button type="button" class="btn btn-glass btn-sm" onclick="switchTab('myRecords')">📋 My Prescriptions</button>
+                        <button type="button" class="btn btn-glass btn-sm" onclick="switchTab('myBills')">💳 Bills &amp; Receipts</button>
+                    </div>
+                </div>
+
+                <!-- Health Snapshot Strip -->
+                <div class="health-snapshot-grid" id="patientHealthSnapshot" style="margin-top:0;margin-bottom:20px;">
+                    <div class="health-snapshot-item">
+                        <div class="health-snapshot-label">Blood Group</div>
+                        <div class="health-snapshot-value" id="snapBlood">—</div>
+                    </div>
+                    <div class="health-snapshot-item">
+                        <div class="health-snapshot-label">Known Allergies</div>
+                        <div class="health-snapshot-value" id="snapAllergies">None recorded</div>
+                    </div>
+                    <div class="health-snapshot-item">
+                        <div class="health-snapshot-label">Latest Vitals</div>
+                        <div class="health-snapshot-value" id="snapVitals">No vitals yet</div>
+                    </div>
+                    <div class="health-snapshot-item">
+                        <div class="health-snapshot-label">Pending Dues</div>
+                        <div class="health-snapshot-value" id="snapDues">₹0</div>
                     </div>
                 </div>
 
@@ -146,39 +162,42 @@
                         </div>
                     </div>
                     <div class="stat-card animate-in">
-                        <div class="stat-card-icon violet">📋</div>
+                        <div class="stat-card-icon violet">💊</div>
                         <div class="stat-card-info">
-                            <div class="stat-card-label">Medical Records</div>
+                            <div class="stat-card-label">Prescriptions &amp; Records</div>
                             <div class="stat-card-value" id="statMyRecords">—</div>
                         </div>
                     </div>
                 </div>
 
-                <!-- Upcoming Appointments -->
-                <div class="card" style="margin-top:24px;">
-                    <div class="card-header">
-                        <h3 class="card-title">📅 Upcoming Appointments &amp; Live Status</h3>
-                        <button class="btn btn-outline btn-sm" onclick="switchTab('myAppointments')">View All</button>
-                    </div>
-                    <div class="card-body">
-                        <div id="upcomingList">
-                            <div class="empty-state" style="padding:30px;">
-                                <span class="empty-state-icon">📅</span>
-                                <span class="empty-state-text">Loading appointments...</span>
+                <!-- Two-Column Enterprise Workspace -->
+                <div class="dashboard-split-grid">
+                    <!-- Upcoming Appointments & Live Stepper -->
+                    <div class="card">
+                        <div class="card-header">
+                            <h3 class="card-title">📅 Next Visit &amp; Live Queue Status</h3>
+                            <button class="btn btn-outline btn-sm" onclick="switchTab('myAppointments')">All Visits →</button>
+                        </div>
+                        <div class="card-body">
+                            <div id="upcomingList">
+                                <div class="empty-state" style="padding:30px;">
+                                    <span class="empty-state-icon">📅</span>
+                                    <span class="empty-state-text">Loading appointments...</span>
+                                </div>
                             </div>
                         </div>
                     </div>
-                </div>
 
-                <!-- Active Medications & Follow-ups -->
-                <div class="card" style="margin-top:24px;">
-                    <div class="card-header">
-                        <h3 class="card-title">💊 Active Medications &amp; Next Follow-up</h3>
-                        <button class="btn btn-outline btn-sm" onclick="switchTab('myRecords')">Open Rx Pads</button>
-                    </div>
-                    <div class="card-body" id="activeMedsCard">
-                        <div class="empty-state" style="padding:24px;">
-                            <span class="empty-state-text">Your prescribed medicines and follow-up schedule will appear here.</span>
+                    <!-- Latest Digital Prescription & Active Medications -->
+                    <div class="card">
+                        <div class="card-header">
+                            <h3 class="card-title">💊 Latest Rx &amp; Active Medicines</h3>
+                            <button class="btn btn-outline btn-sm" onclick="switchTab('myRecords')">All Rx Pads →</button>
+                        </div>
+                        <div class="card-body" id="activeMedsCard">
+                            <div class="empty-state" style="padding:24px;">
+                                <span class="empty-state-text">Your prescribed medicines and print-ready Rx pad will appear here right after consultation.</span>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -225,8 +244,8 @@
 
             <!-- TAB: BOOK APPOINTMENT -->
             <div id="tab-bookAppointment" class="tab-content">
-                <h2 style="font-size:26px;margin-bottom:14px;">📅 Book an Appointment</h2>
-                <div class="filter-bar" style="margin-bottom:20px;">
+                <h2 style="font-size:26px;margin-bottom:14px;">📅 Book a Specialist Consultation</h2>
+                <div class="filter-bar" style="margin-bottom:12px;">
                     <div class="search-box">
                         <span class="search-icon">🔍</span>
                         <input type="text" id="patDocSearch" placeholder="Search doctor by name or specialty..." oninput="filterPatientDoctors()">
@@ -235,6 +254,7 @@
                         <option value="">All Specialties</option>
                     </select>
                 </div>
+                <div id="specialtyChipRow" class="specialty-chip-row"></div>
 
                 <!-- Doctors List -->
                 <div id="doctorsList" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:20px;">
@@ -247,9 +267,15 @@
 
             <!-- TAB: MEDICAL RECORDS -->
             <div id="tab-myRecords" class="tab-content">
-                <div class="records-heading">
-                    <h2 style="font-size:20px;font-weight:700;margin:0;">📋 My Medical Records</h2>
-                    <button class="btn btn-outline btn-sm ai-helper-button" type="button" onclick="summarizePatientRecordsLocally()">AI ✨ Summarize timeline</button>
+                <div class="records-heading" style="flex-wrap:wrap;gap:12px;">
+                    <h2 style="font-size:24px;margin:0;">📋 My Prescriptions &amp; Records</h2>
+                    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+                        <div class="search-box" style="max-width:260px;">
+                            <span class="search-icon">🔍</span>
+                            <input type="text" id="patRxSearch" placeholder="Search diagnosis or medicine..." oninput="filterPatientRecords()">
+                        </div>
+                        <button class="btn btn-outline btn-sm ai-helper-button" type="button" onclick="summarizePatientRecordsLocally()">AI ✨ Summarize timeline</button>
+                    </div>
                 </div>
                 <div id="localRecordSummary" class="ai-helper-output" role="status" hidden></div>
                 <div id="myRecordsList">
@@ -458,8 +484,8 @@
 
 <!-- App Scripts -->
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
-<script src="js/firestore.js?v=20261204b"></script>
-<script src="js/auth.js?v=20261204b"></script>
-<script src="js/dashboard.js?v=20261204b"></script>
+<script src="js/firestore.js?v=20261204c"></script>
+<script src="js/auth.js?v=20261204c"></script>
+<script src="js/dashboard.js?v=20261204c"></script>
 </body>
 </html>

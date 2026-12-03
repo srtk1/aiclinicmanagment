@@ -26,14 +26,9 @@ window.authPersistenceReady.catch((error) => {
 });
 const db = firebase.firestore();
 
-// Enable Firestore offline persistence (optional, helps with flaky connections)
-db.enablePersistence({ synchronizeTabs: true }).catch((err) => {
-  if (err.code === 'failed-precondition') {
-    console.warn('Firestore persistence failed: multiple tabs open');
-  } else if (err.code === 'unimplemented') {
-    console.warn('Firestore persistence not supported in this browser');
-  }
-});
+// Each browser tab uses per-tab SESSION auth; keep Firestore cache in-memory
+// so multi-tab sessions (e.g. Doctor + Patient in one browser) receive instant
+// real-time onSnapshot updates without cross-tab IndexedDB lock conflicts.
 
 // Make globally available
 window.firebaseConfig = firebaseConfig;

@@ -61,6 +61,21 @@ function normalizeStatusForFilter(status) {
     return normalized;
 }
 
+function getRecordSortMillis(rec) {
+    if (!rec) return 0;
+    const ts = rec.timestamp?.toMillis?.();
+    if (ts) return ts;
+    if (rec.date) {
+        const parsed = Date.parse(rec.date);
+        if (!Number.isNaN(parsed)) return parsed;
+    }
+    return 0;
+}
+
+function sortRecordsNewestFirst(records) {
+    return [...(records || [])].sort((a, b) => getRecordSortMillis(b) - getRecordSortMillis(a));
+}
+
 window.reportFirestoreError = function (collectionName, error) {
     console.error(`${collectionName} Firestore error:`, error);
     const denied = error?.code === 'permission-denied';
@@ -136,6 +151,13 @@ window.switchTab = function (tabId) {
     // Refresh charts if opening analytics
     if (tabId === 'analytics' && typeof renderAnalyticsCharts === 'function') {
         setTimeout(() => renderAnalyticsCharts(cachedAppointments), 100);
+    }
+
+    if (tabId === 'myRecords') {
+        const recBadge = document.getElementById('recordsBadge');
+        if (recBadge) recBadge.style.display = 'none';
+        const banner = document.getElementById('liveRxBanner');
+        if (banner) banner.hidden = true;
     }
 };
 
@@ -1903,22 +1925,25 @@ function initDoctorDashboard() {
         snapshot.forEach(doc => doctors.push({ id: doc.id, ...doc.data() }));
         cachedDoctors = doctors;
         populateDoctorSelects(doctors);
-        const statusToggle = document.getElementById('doctorStatusToggle');
         const myDoc = doctors.find(d => d.id === currentUserData?.uid);
-        if (statusToggle && myDoc?.availabilityStatus) {
-            statusToggle.value = myDoc.availabilityStatus;
+        if (myDoc?.availabilityStatus) {
+            ['doctorStatusToggle', 'overviewDoctorStatusToggle'].forEach(selId => {
+                const el = document.getElementById(selId);
+                if (el) el.value = myDoc.availabilityStatus;
+            });
         }
     }, err => window.reportFirestoreError('doctors_info', err));
 
-    // 3. Medical Records Stream
+    // 3. Medical Records Stream (full live stream, sorted newest-first)
     const recordsQuery = currentAccountRole === 'admin' || currentRole === 'receptionist'
         ? window.db.collection('medical_records')
         : window.db.collection('medical_records').where('doctorId', '==', currentUserData.uid);
-    unsubscribeRecords = recordsQuery.limit(20).onSnapshot(snapshot => {
+    unsubscribeRecords = recordsQuery.onSnapshot(snapshot => {
         const records = [];
         snapshot.forEach(doc => records.push({ id: doc.id, ...doc.data() }));
-        cachedRecords = records;
-        renderDoctorPrescriptionsList(records);
+        cachedRecords = sortRecordsNewestFirst(records);
+        renderDoctorPrescriptionsList(cachedRecords);
+        renderDoctorQueue(cachedAppointments);
     }, err => window.reportFirestoreError('medical_records', err));
 
     // 4. Invoices Stream
@@ -2059,7 +2084,7 @@ function renderDoctorQueue(appts) {
                     <td>
                         <div style="display:flex;gap:6px;flex-wrap:wrap;">
                             <button class="btn btn-outline btn-xs" onclick="openVitalsModal('${escapeHtml(a.id)}')">🩺 Vitals</button>
-                            ${canPrescribe ? (a.status !== 'completed' ? `<button class="btn btn-primary btn-xs" data-patient-uid="${escapeHtml(a.patientUid || '')}" data-patient-name="${escapeHtml(a.patientName || a.name || '')}" onclick="openPrescriptionModalById('${escapeHtml(a.id)}')">Select & Prescribe</button>` : `<button class="btn btn-outline btn-xs" onclick="openInvoiceModal('${escapeHtml(a.id)}')">💳 Bill</button>`) : '—'}
+                            ${canPrescribe ? (a.status !== 'completed' ? `<button class="btn btn-primary btn-xs" data-patient-uid="${escapeHtml(a.patientUid || '')}" data-patient-name="${escapeHtml(a.patientName || a.name || '')}" onclick="openPrescriptionModalById('${escapeHtml(a.id)}')">💊 Prescribe</button>` : `<button class="btn btn-primary btn-xs" onclick="printPrescriptionByApptId('${escapeHtml(a.id)}')">🖨️ Print Rx</button><button class="btn btn-outline btn-xs" onclick="openInvoiceModal('${escapeHtml(a.id)}')">💳 Bill</button>`) : '—'}
                         </div>
                     </td>
                 </tr>
@@ -2094,9 +2119,33 @@ function renderDoctorQueue(appts) {
 
 function renderDoctorPrescriptionsList(records) {
     const list = document.getElementById('prescriptionsList');
+    const sorted = sortRecordsNewestFirst(records);
+    const statDocRxCount = document.getElementById('statDocRxCount');
+    if (statDocRxCount) statDocRxCount.textContent = sorted.length;
+
+    const recentCard = document.getElementById('docRecentRxCard');
+    if (recentCard) {
+        if (!sorted.length) {
+            recentCard.innerHTML = `<div class="empty-state" style="padding:30px;"><span class="empty-state-icon">💊</span><span class="empty-state-text">Issued prescriptions appear here for 1-click printing</span></div>`;
+        } else {
+            recentCard.innerHTML = sorted.slice(0, 5).map((r, idx) => `
+                <div class="rx-mini-card ${idx === 0 ? 'is-new' : ''}">
+                    <div>
+                        <div class="rx-mini-title">${escapeHtml(r.patientName || 'Patient')} — ${escapeHtml(r.diagnosis || 'Consultation')}</div>
+                        <div class="rx-mini-meta">📅 ${escapeHtml(r.date || 'Today')} · ${(r.medicines || []).length} medicine(s)</div>
+                    </div>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                        <button type="button" class="btn btn-primary btn-xs" onclick="printPatientPrescription('${escapeHtml(r.id)}')">🖨️ Print Rx</button>
+                        <button type="button" class="btn btn-outline btn-xs" onclick="downloadPrescriptionPdf('${escapeHtml(r.id)}')">📄 PDF</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+    }
+
     if (!list) return;
 
-    if (!records || records.length === 0) {
+    if (!sorted.length) {
         list.innerHTML = `
             <div class="empty-state" style="padding:60px;">
                 <span class="empty-state-icon">💊</span>
@@ -2107,7 +2156,7 @@ function renderDoctorPrescriptionsList(records) {
         return;
     }
 
-    list.innerHTML = records.map(r => renderPrescriptionPadMarkup(r, true)).join('');
+    list.innerHTML = sorted.map(r => renderPrescriptionPadMarkup(r, true)).join('');
 }
 
 window.openPrescriptionModalById = function (apptId) {
@@ -2186,11 +2235,15 @@ window.openPrescriptionModal = async function (apptId, patientName, patientAge, 
                     pastSection.innerHTML = `<p style="color:var(--text-muted);font-size:13px;">No past records found for this patient.</p>`;
                 } else {
                     pastSection.innerHTML = pastSnap.docs.map(doc => {
-                        const d = doc.data();
+                        const d = { id: doc.id, ...doc.data() };
+                        if (!cachedRecords.some(existing => existing.id === d.id)) cachedRecords.push(d);
                         return `
-                            <div style="padding:8px 12px;background:var(--bg-input);border-radius:var(--radius-sm);margin-bottom:6px;font-size:13px;">
-                                <strong>${escapeHtml(d.diagnosis || 'Checkup')}</strong> (${escapeHtml(d.date || 'Past')})
-                                <div style="color:var(--text-muted);font-size:12px;">Dr. ${escapeHtml(d.doctorName || 'Doctor')}</div>
+                            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 12px;background:var(--bg-input);border-radius:var(--radius-sm);margin-bottom:6px;font-size:13px;">
+                                <div>
+                                    <strong>${escapeHtml(d.diagnosis || 'Checkup')}</strong> (${escapeHtml(d.date || 'Past')})
+                                    <div style="color:var(--text-muted);font-size:12px;">Dr. ${escapeHtml(d.doctorName || 'Doctor')}</div>
+                                </div>
+                                <button type="button" class="btn btn-outline btn-xs" onclick="printPatientPrescription('${escapeHtml(d.id)}')">🖨️ Print</button>
                             </div>
                         `;
                     }).join('');
@@ -2355,7 +2408,7 @@ window.savePrescription = async function (options = {}) {
 
         const batch = window.db.batch();
         const recordRef = window.db.collection('medical_records').doc();
-        batch.set(recordRef, {
+        const newRecordPayload = {
             appointmentId: apptId || '',
             patientUid,
             patientCode,
@@ -2383,7 +2436,8 @@ window.savePrescription = async function (options = {}) {
             notes: notes || '',
             date: prescriptionDate,
             timestamp: firebase.firestore.FieldValue.serverTimestamp()
-        });
+        };
+        batch.set(recordRef, newRecordPayload);
 
         // Complete the appointment atomically with saving the prescription.
         if (apptId) {
@@ -2418,7 +2472,11 @@ window.savePrescription = async function (options = {}) {
         }
 
         logActivity(sessionStorage.getItem('userUid'), `PRESCRIBE: ${patientName} (${diagnosis})`, currentAccountRole || 'doctor');
-        showToast("Prescription Saved", patientUid ? "Prescription saved and patient notified in the portal." : "Prescription saved for walk-in visit.", "success");
+        const optimisticRecord = { id: recordRef.id, ...newRecordPayload, timestamp: { toMillis: () => Date.now() } };
+        cachedRecords = [optimisticRecord, ...cachedRecords.filter(r => r.id !== recordRef.id)];
+        renderDoctorPrescriptionsList(cachedRecords);
+
+        showToast("Prescription Saved", patientUid ? "Prescription saved and synced live to patient portal." : "Prescription saved for walk-in visit.", "success");
         closeModal('prescriptionModal');
 
         const form = document.getElementById('prescriptionForm');
@@ -2426,13 +2484,8 @@ window.savePrescription = async function (options = {}) {
 
         if (options && options.printAfter) {
             window.setTimeout(() => {
-                if (document.getElementById(`prescription-${recordRef.id}`)) {
-                    printPatientPrescription(recordRef.id);
-                } else {
-                    switchTab('prescriptions');
-                    window.setTimeout(() => printPatientPrescription(recordRef.id), 250);
-                }
-            }, 350);
+                printPatientPrescription(recordRef.id);
+            }, 180);
         }
     } catch (err) {
         console.error("Save prescription error:", err);
@@ -2620,13 +2673,33 @@ function loadPatientContext(userUid, profile) {
             renderPatientAppointments(appts);
         }, err => window.reportFirestoreError('appointments', err));
 
+    let initialRecordsLoaded = false;
     unsubscribeRecords = window.db.collection('medical_records')
         .where('patientUid', '==', userUid)
         .onSnapshot(snapshot => {
             const records = [];
             snapshot.forEach(doc => records.push({ id: doc.id, ...doc.data() }));
-            cachedRecords = records;
-            renderPatientRecords(records);
+            const sorted = sortRecordsNewestFirst(records);
+            cachedRecords = sorted;
+            renderPatientRecords(sorted);
+            renderPatientAppointments(cachedAppointments);
+
+            if (initialRecordsLoaded) {
+                const newlyAdded = snapshot.docChanges().find(ch => ch.type === 'added');
+                if (newlyAdded) {
+                    const rxData = newlyAdded.doc.data() || {};
+                    const recBadge = document.getElementById('recordsBadge');
+                    if (recBadge) recBadge.style.display = 'inline-block';
+                    const banner = document.getElementById('liveRxBanner');
+                    const bannerText = document.getElementById('liveRxBannerText');
+                    if (bannerText) {
+                        bannerText.textContent = `Dr. ${rxData.doctorName || 'Doctor'} issued your Rx for ${rxData.diagnosis || 'Consultation'} — ready to print.`;
+                    }
+                    if (banner) banner.hidden = false;
+                    showToast('💊 New Prescription Ready!', `Dr. ${rxData.doctorName || 'Doctor'} issued your prescription (${rxData.diagnosis || 'Consultation'}).`, 'success');
+                }
+            }
+            initialRecordsLoaded = true;
         }, err => window.reportFirestoreError('medical_records', err));
 
     unsubscribeInvoices = window.db.collection('invoices')
@@ -2702,33 +2775,64 @@ function renderPatientAppointments(appts) {
     if (upcomingContainer) {
         if (upcoming.length > 0) {
             const next = upcoming[0];
-            const statusLabel = next.status === 'in-consultation' || next.status === 'in-progress'
+            const isConsult = next.status === 'in-consultation' || next.status === 'in-progress';
+            const isWaiting = next.status === 'waiting';
+            const statusLabel = isConsult
                 ? '🟢 DOCTOR IN CONSULTATION'
-                : next.status === 'waiting'
+                : isWaiting
                     ? '⏳ IN QUEUE'
-                    : 'UPCOMING CONSULTATION';
+                    : '📅 SCHEDULED';
             upcomingContainer.innerHTML = `
-                <div style="background:linear-gradient(135deg,#164235,#0f2f26);color:#fffdf8;border:1px solid rgba(201,153,63,0.4);padding:24px;border-radius:var(--radius-lg);margin-bottom:12px;">
-                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;flex-wrap:wrap;">
-                        <span class="badge" style="background:rgba(255,255,255,0.25);color:#fff;font-weight:700;">${statusLabel}</span>
+                <div style="background:linear-gradient(135deg,#164235,#0f2f26);color:#fffdf8;border:1px solid rgba(201,153,63,0.4);padding:20px;border-radius:var(--radius-lg);margin-bottom:8px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;flex-wrap:wrap;">
+                        <span class="badge" style="background:rgba(255,255,255,0.22);color:#fff;font-weight:700;">${statusLabel}</span>
                         <span style="font-size:13px;opacity:0.9;">Dr. ${escapeHtml(next.doctorName || 'General Physician')}</span>
                     </div>
-                    <h3 style="font-size:22px;font-weight:800;margin:4px 0 8px 0;">📅 ${escapeHtml(next.date || 'Today')} at ${escapeHtml(next.time || '10:00 AM')}</h3>
-                    <div style="font-size:14px;opacity:0.85;margin-bottom:16px;">Reason: ${escapeHtml(next.symptoms || 'General Checkup')}</div>
+                    <h3 style="font-size:21px;font-weight:800;margin:4px 0 6px 0;">📅 ${escapeHtml(next.date || 'Today')} at ${escapeHtml(next.time || '10:00 AM')}</h3>
+                    <div style="font-size:13px;opacity:0.86;">Reason: ${escapeHtml(next.symptoms || 'General Checkup')}</div>
+                    <div class="visit-stepper">
+                        <div class="visit-step ${!isWaiting && !isConsult ? 'is-current' : 'is-done'}">1. Booked</div>
+                        <div class="visit-step ${isWaiting ? 'is-current' : isConsult ? 'is-done' : ''}">2. Waiting</div>
+                        <div class="visit-step ${isConsult ? 'is-current' : ''}">3. In Room</div>
+                        <div class="visit-step">4. Rx Ready</div>
+                    </div>
                     <div style="display:flex;gap:10px;flex-wrap:wrap;">
                         <button class="btn btn-light btn-sm" style="color:var(--primary);font-weight:700;" onclick="openRescheduleModal('${next.id}')">📅 Reschedule</button>
-                        <button class="btn btn-outline btn-sm" style="color:#fffdf8;border-color:rgba(255,255,255,0.35);" onclick="cancelAppointment('${next.id}')">Cancel Appointment</button>
+                        <button class="btn btn-outline btn-sm" style="color:#fffdf8;border-color:rgba(255,255,255,0.35);" onclick="cancelAppointment('${next.id}')">Cancel Visit</button>
                     </div>
                 </div>
             `;
         } else {
-            upcomingContainer.innerHTML = `
-                <div class="empty-state" style="padding:30px;">
-                    <span class="empty-state-icon">📅</span>
-                    <span class="empty-state-title">No upcoming appointments</span>
-                    <span class="empty-state-text">Book an appointment with our specialists today</span>
-                </div>
-            `;
+            const latestRx = sortRecordsNewestFirst(cachedRecords)[0];
+            if (latestRx && latestRx.date === getLocalDateString()) {
+                upcomingContainer.innerHTML = `
+                    <div style="background:linear-gradient(135deg,#0c2a4d,#163d6e);color:#fff;border:1.5px solid #d4a23f;padding:20px;border-radius:var(--radius-lg);">
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;flex-wrap:wrap;">
+                            <span class="badge" style="background:rgba(212,162,63,0.25);color:#f6e3b6;font-weight:800;">✅ VISIT COMPLETED</span>
+                            <span style="font-size:13px;opacity:0.9;">Dr. ${escapeHtml(latestRx.doctorName || 'Doctor')}</span>
+                        </div>
+                        <h3 style="font-size:20px;font-weight:800;margin:4px 0 6px 0;">💊 Prescription Ready: ${escapeHtml(latestRx.diagnosis || 'Consultation')}</h3>
+                        <div class="visit-stepper">
+                            <div class="visit-step is-done">1. Booked</div>
+                            <div class="visit-step is-done">2. Waiting</div>
+                            <div class="visit-step is-done">3. Consulted</div>
+                            <div class="visit-step is-current">4. Rx Ready ✓</div>
+                        </div>
+                        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                            <button class="btn btn-light btn-sm" style="color:#0c2a4d;font-weight:800;" onclick="printPatientPrescription('${escapeHtml(latestRx.id)}')">🖨️ Print Rx Pad</button>
+                            <button class="btn btn-outline btn-sm" style="color:#fff;border-color:rgba(255,255,255,0.4);" onclick="switchTab('myRecords')">📋 Open Records</button>
+                        </div>
+                    </div>
+                `;
+            } else {
+                upcomingContainer.innerHTML = `
+                    <div class="empty-state" style="padding:30px;">
+                        <span class="empty-state-icon">📅</span>
+                        <span class="empty-state-title">No upcoming appointments</span>
+                        <span class="empty-state-text">Book a specialist slot anytime in seconds</span>
+                    </div>
+                `;
+            }
         }
     }
 
@@ -2765,11 +2869,17 @@ function renderPatientDoctors(doctors) {
     const availableDoctors = doctors.filter(doctor => doctor.status !== 'inactive' && doctor.roleVerified === true);
 
     const specFilter = document.getElementById('patDocSpecFilter');
+    const chipRow = document.getElementById('specialtyChipRow');
+    const specs = Array.from(new Set(availableDoctors.map(d => d.specialty || d.specialization || 'General Physician').filter(Boolean))).sort();
     if (specFilter) {
         const currentVal = specFilter.value;
-        const specs = Array.from(new Set(availableDoctors.map(d => d.specialty || d.specialization || 'General Physician').filter(Boolean))).sort();
         specFilter.innerHTML = `<option value="">All Specialties</option>` + specs.map(s => `<option value="${escapeHtml(s.toLowerCase())}">${escapeHtml(s)}</option>`).join('');
         if (currentVal) specFilter.value = currentVal;
+    }
+    if (chipRow) {
+        const activeSpec = (specFilter?.value || '').toLowerCase();
+        chipRow.innerHTML = `<button type="button" class="specialty-chip ${!activeSpec ? 'is-active' : ''}" onclick="selectSpecialtyChip('')">All Doctors</button>` +
+            specs.map(s => `<button type="button" class="specialty-chip ${activeSpec === s.toLowerCase() ? 'is-active' : ''}" onclick="selectSpecialtyChip('${escapeHtml(s.toLowerCase())}')">${escapeHtml(s)}</button>`).join('');
     }
 
     if (!availableDoctors.length) {
@@ -2829,9 +2939,12 @@ function renderPatientDoctors(doctors) {
 function renderPatientRecords(records) {
     const list = document.getElementById('myRecordsList');
     const statMyRecords = document.getElementById('statMyRecords');
-    if (statMyRecords) statMyRecords.textContent = records.length;
+    if (statMyRecords) statMyRecords.textContent = (records || []).length;
 
-    const sortedRecords = [...(records || [])].sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+    const sortedRecords = sortRecordsNewestFirst(records);
+    const heroPrintBtn = document.getElementById('heroPrintLatestRxBtn');
+    if (heroPrintBtn) heroPrintBtn.hidden = sortedRecords.length === 0;
+
     const snapVitals = document.getElementById('snapVitals');
     if (snapVitals) {
         const latestWithVitals = sortedRecords.find(r => r.vitals && Object.values(r.vitals).some(Boolean));
@@ -2846,20 +2959,32 @@ function renderPatientRecords(records) {
     const activeMedsCard = document.getElementById('activeMedsCard');
     if (activeMedsCard) {
         const latestRx = sortedRecords[0];
-        if (!latestRx || !(latestRx.medicines || []).length) {
-            activeMedsCard.innerHTML = `<div class="empty-state" style="padding:20px;"><span class="empty-state-text">Your current prescribed medicines and follow-up dates will appear here.</span></div>`;
+        if (!latestRx) {
+            activeMedsCard.innerHTML = `<div class="empty-state" style="padding:20px;"><span class="empty-state-text">Your current prescribed medicines and print-ready Rx pad will appear here right after consultation.</span></div>`;
         } else {
-            const medsHtml = (latestRx.medicines || []).map(m => {
-                const doseStr = [m.frequency || m.dosage, m.timing, m.duration || (m.days ? `${m.days} days` : '')].filter(Boolean).join(' · ');
-                return `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px dashed var(--border);">
-                    <div><strong>${escapeHtml(m.name || 'Medicine')}</strong>${m.genericName ? ` <small style="color:var(--text-muted);">(${escapeHtml(m.genericName)})</small>` : ''}</div>
-                    <span class="badge badge-blue">${escapeHtml(doseStr || 'As directed')}</span>
-                </div>`;
-            }).join('');
+            const meds = Array.isArray(latestRx.medicines) ? latestRx.medicines : [];
+            const medsHtml = meds.length
+                ? meds.map(m => {
+                    const doseStr = [m.frequency || m.dosage, m.timing, m.duration || (m.days ? `${m.days} days` : '')].filter(Boolean).join(' · ');
+                    const genLabel = m.generic || m.genericName || '';
+                    return `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px dashed var(--border);gap:8px;">
+                        <div><strong>${escapeHtml(m.name || 'Medicine')}</strong>${genLabel ? ` <small style="color:var(--text-muted);">(${escapeHtml(genLabel)})</small>` : ''}</div>
+                        <span class="badge badge-blue">${escapeHtml(doseStr || 'As directed')}</span>
+                    </div>`;
+                }).join('')
+                : `<div style="font-size:13px;color:var(--text-muted);padding:6px 0;">General instructions &amp; tests recorded — open Rx pad for full details.</div>`;
+
             activeMedsCard.innerHTML = `
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
-                    <span style="font-size:13px;color:var(--text-secondary);">Latest Rx (${escapeHtml(latestRx.date || 'Recent')}) — <strong>${escapeHtml(latestRx.diagnosis || 'Consultation')}</strong></span>
-                    ${latestRx.followUpDate ? `<span class="badge badge-amber">📅 Follow-up: ${escapeHtml(latestRx.followUpDate)}</span>` : ''}
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
+                    <div>
+                        <div style="font-size:14px;font-weight:800;color:var(--text-primary);">${escapeHtml(latestRx.diagnosis || 'Consultation')}</div>
+                        <div style="font-size:12px;color:var(--text-muted);">Dr. ${escapeHtml(latestRx.doctorName || 'Doctor')} · ${escapeHtml(latestRx.date || 'Today')}</div>
+                    </div>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                        ${latestRx.followUpDate ? `<span class="badge badge-amber">📅 Follow-up: ${escapeHtml(latestRx.followUpDate)}</span>` : ''}
+                        <button type="button" class="btn btn-primary btn-xs" onclick="printPatientPrescription('${escapeHtml(latestRx.id)}')">🖨️ Print Rx</button>
+                        <button type="button" class="btn btn-outline btn-xs" onclick="downloadPrescriptionPdf('${escapeHtml(latestRx.id)}')">📄 PDF</button>
+                    </div>
                 </div>
                 ${medsHtml}
             `;
@@ -2868,7 +2993,7 @@ function renderPatientRecords(records) {
 
     if (!list) return;
 
-    if (!records || records.length === 0) {
+    if (!sortedRecords.length) {
         list.innerHTML = `
             <div class="empty-state" style="padding:60px;">
                 <span class="empty-state-icon">📋</span>
@@ -2880,6 +3005,7 @@ function renderPatientRecords(records) {
     }
 
     list.innerHTML = sortedRecords.map(r => renderPrescriptionPadMarkup(r, false)).join('');
+    if (typeof window.filterPatientRecords === 'function') window.filterPatientRecords();
 }
 
 window.summarizePatientRecordsLocally = async function () {
@@ -4762,6 +4888,10 @@ window.saveReschedule = async function () {
 };
 
 window.updateDoctorAvailabilityStatus = async function (status) {
+    ['doctorStatusToggle', 'overviewDoctorStatusToggle'].forEach(selId => {
+        const el = document.getElementById(selId);
+        if (el) el.value = status;
+    });
     if (!window.db || !currentUserData?.uid) return;
     try {
         await window.db.collection('doctors_info').doc(currentUserData.uid).update({
@@ -4910,6 +5040,10 @@ window.toggleVoiceDictation = function () {
 window.filterPatientDoctors = function () {
     const query = (document.getElementById('patDocSearch')?.value || '').trim().toLowerCase();
     const spec = (document.getElementById('patDocSpecFilter')?.value || '').trim().toLowerCase();
+    document.querySelectorAll('#specialtyChipRow .specialty-chip').forEach(btn => {
+        const btnSpec = (btn.getAttribute('onclick') || '').match(/'([^']*)'/)?.[1] || '';
+        btn.classList.toggle('is-active', btnSpec === spec);
+    });
     document.querySelectorAll('#doctorsList .doc-card').forEach(card => {
         const text = card.textContent.toLowerCase();
         const cardSpec = (card.dataset.specialty || '').toLowerCase();
@@ -4917,4 +5051,80 @@ window.filterPatientDoctors = function () {
         const matchesSpec = !spec || cardSpec === spec;
         card.style.display = matchesQuery && matchesSpec ? '' : 'none';
     });
+};
+
+window.selectSpecialtyChip = function (specLower) {
+    const select = document.getElementById('patDocSpecFilter');
+    if (select) select.value = specLower || '';
+    document.querySelectorAll('#specialtyChipRow .specialty-chip').forEach(btn => {
+        const btnSpec = (btn.getAttribute('onclick') || '').match(/'([^']*)'/)?.[1] || '';
+        btn.classList.toggle('is-active', btnSpec === (specLower || ''));
+    });
+    window.filterPatientDoctors();
+};
+
+window.filterPatientRecords = function () {
+    const query = (document.getElementById('patRxSearch')?.value || '').trim().toLowerCase();
+    document.querySelectorAll('#myRecordsList .rx-pad').forEach(pad => {
+        pad.style.display = !query || pad.textContent.toLowerCase().includes(query) ? '' : 'none';
+    });
+};
+
+window.printLatestPatientRx = function () {
+    const latest = sortRecordsNewestFirst(cachedRecords)[0];
+    if (!latest) {
+        showToast('No Prescription Yet', 'Your doctor has not issued a prescription yet.', 'info');
+        return;
+    }
+    if (!document.getElementById(`prescription-${latest.id}`)) {
+        switchTab('myRecords');
+        window.setTimeout(() => printPatientPrescription(latest.id), 150);
+    } else {
+        printPatientPrescription(latest.id);
+    }
+};
+
+window.printPrescriptionByApptId = async function (apptId) {
+    let rec = cachedRecords.find(r => r.appointmentId === apptId);
+    if (!rec && window.db) {
+        try {
+            const snap = await window.db.collection('medical_records').where('appointmentId', '==', apptId).limit(1).get();
+            if (!snap.empty) {
+                rec = { id: snap.docs[0].id, ...snap.docs[0].data() };
+                cachedRecords = [rec, ...cachedRecords.filter(r => r.id !== rec.id)];
+                renderDoctorPrescriptionsList(cachedRecords);
+            }
+        } catch (e) {
+            console.warn('Could not load prescription by appointment:', e);
+        }
+    }
+    if (!rec) {
+        showToast('No Rx Found', 'No prescription has been saved for this appointment yet.', 'warning');
+        return;
+    }
+    if (!document.getElementById(`prescription-${rec.id}`)) {
+        switchTab('prescriptions');
+        window.setTimeout(() => printPatientPrescription(rec.id), 180);
+    } else {
+        printPatientPrescription(rec.id);
+    }
+};
+
+window.openQuickRxModal = function () {
+    const activeAppt =
+        cachedAppointments.find(a => a.status === 'in-consultation' || a.status === 'in-progress') ||
+        cachedAppointments.find(a => a.status === 'waiting') ||
+        cachedAppointments.find(a => a.status === 'pending');
+
+    if (activeAppt) {
+        window.openPrescriptionModalById(activeAppt.id);
+        return;
+    }
+    if (currentRole === 'receptionist' || currentAccountRole === 'admin') {
+        showToast('Queue Empty', 'Register a walk-in or select an appointment first to write an Rx.', 'info');
+        switchTab('walkIn');
+    } else {
+        showToast('Queue Empty', 'No waiting patient in queue. Select a patient from My Appointments or wait for check-in.', 'info');
+        switchTab('myAppointments');
+    }
 };

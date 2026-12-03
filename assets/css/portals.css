@@ -1455,3 +1455,202 @@ body.dark-theme .rx-pad-actions-bar {
     align-items: flex-start;
   }
 }
+
+/* =============================================
+   ENTERPRISE WORKFLOW & REDESIGN UTILITIES
+   ============================================= */
+.portal-hero-strip {
+  background: linear-gradient(135deg, #0f2f26 0%, #164235 62%, #1d4e3f 100%);
+  color: #fffdf8;
+  border: 1px solid rgba(201, 153, 63, 0.42);
+  border-radius: 16px;
+  padding: 22px 24px;
+  margin-bottom: 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  box-shadow: 0 12px 30px rgba(10, 28, 22, 0.14);
+}
+
+.portal-hero-strip h2 {
+  font-family: "Instrument Serif", Georgia, serif;
+  font-size: clamp(24px, 3vw, 32px);
+  font-weight: 400;
+  color: #fffdf8;
+  margin: 0 0 4px 0;
+  line-height: 1.15;
+}
+
+.portal-hero-strip p {
+  margin: 0;
+  font-size: 13px;
+  color: rgba(255, 253, 248, 0.82);
+}
+
+.portal-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.portal-hero-strip .btn-gold {
+  background: linear-gradient(135deg, #d4a23f 0%, #c9993f 100%);
+  color: #0f2f26;
+  border: 0;
+  font-weight: 800;
+}
+
+.portal-hero-strip .btn-gold:hover {
+  filter: brightness(1.06);
+}
+
+.portal-hero-strip .btn-glass {
+  background: rgba(255, 253, 248, 0.12);
+  color: #fffdf8;
+  border: 1px solid rgba(228, 194, 125, 0.4);
+  font-weight: 600;
+}
+
+.portal-hero-strip .btn-glass:hover {
+  background: rgba(255, 253, 248, 0.2);
+}
+
+.dashboard-split-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+  margin-top: 20px;
+}
+
+@media (max-width: 1080px) {
+  .dashboard-split-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.visit-stepper {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin: 14px 0 16px;
+}
+
+.visit-step {
+  background: rgba(255, 253, 248, 0.08);
+  border: 1px solid rgba(255, 253, 248, 0.16);
+  border-radius: 10px;
+  padding: 8px 6px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: rgba(255, 253, 248, 0.65);
+}
+
+.visit-step.is-done {
+  background: rgba(228, 194, 125, 0.2);
+  border-color: rgba(228, 194, 125, 0.6);
+  color: #f6e3b6;
+}
+
+.visit-step.is-current {
+  background: #e4c27d;
+  border-color: #e4c27d;
+  color: #0f2f26;
+}
+
+.rx-mini-card {
+  border: 1px solid var(--border);
+  border-left: 4px solid #0c2a4d;
+  border-radius: 12px;
+  padding: 14px 16px;
+  background: var(--bg-card);
+  margin-bottom: 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.rx-mini-card.is-new {
+  border-left-color: #d4a23f;
+  background: linear-gradient(90deg, rgba(212, 162, 63, 0.08), var(--bg-card));
+}
+
+.rx-mini-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.rx-mini-meta {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.specialty-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.specialty-chip {
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.specialty-chip.is-active,
+.specialty-chip:hover {
+  background: #0f2f26;
+  color: #e4c27d;
+  border-color: #0f2f26;
+}
+
+.rx-step-box {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin-bottom: 14px;
+  background: var(--bg-input);
+}
+
+.rx-step-heading {
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--primary);
+  margin-bottom: 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.live-rx-alert-banner {
+  background: linear-gradient(135deg, #0c2a4d, #163d6e);
+  color: #ffffff;
+  border: 1.5px solid #d4a23f;
+  border-radius: 14px;
+  padding: 14px 18px;
+  margin-bottom: 18px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
