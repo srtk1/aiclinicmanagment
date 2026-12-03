@@ -2138,6 +2138,7 @@ function renderDoctorPrescriptionsList(records) {
                     <div style="display:flex;gap:6px;flex-wrap:wrap;">
                         <button type="button" class="btn btn-primary btn-xs" onclick="printPatientPrescription('${escapeHtml(r.id)}')">🖨️ Print Rx</button>
                         <button type="button" class="btn btn-outline btn-xs" onclick="downloadPrescriptionPdf('${escapeHtml(r.id)}')">📄 PDF</button>
+                        <button type="button" class="btn btn-outline btn-xs" onclick="sharePrescriptionWhatsApp('${escapeHtml(r.id)}')">📲 WhatsApp</button>
                     </div>
                 </div>
             `).join('');
@@ -2406,11 +2407,16 @@ window.savePrescription = async function (options = {}) {
             : (currentUserData?.name || 'Doctor');
         const doctorProfile = cachedDoctors.find(d => d.id === effectiveDoctorId) || {};
         let patientGender = linkedAppt?.gender || '';
+        let patientPhone = linkedAppt?.phone || '';
         const patientAge = linkedAppt?.age || document.getElementById('prescPatientAge')?.textContent.trim() || '';
-        if (!patientGender && patientUid) {
+        if ((!patientGender || !patientPhone) && patientUid) {
             try {
                 const pSnap = await window.db.collection('users').doc(patientUid).get();
-                if (pSnap.exists) patientGender = pSnap.data()?.gender || '';
+                if (pSnap.exists) {
+                    const pd = pSnap.data() || {};
+                    if (!patientGender) patientGender = pd.gender || '';
+                    if (!patientPhone) patientPhone = pd.phone || '';
+                }
             } catch (_) { /* ignore */ }
         }
         const patientCode = patientUid ? `PT-${patientUid.slice(0, 6).toUpperCase()}` : (apptId ? `WK-${apptId.slice(0, 6).toUpperCase()}` : '');
@@ -2422,6 +2428,7 @@ window.savePrescription = async function (options = {}) {
             patientUid,
             patientCode,
             patientName: patientName,
+            patientPhone: patientPhone || '',
             patientAge: patientAge === '—' ? '' : patientAge,
             patientGender,
             doctorId: effectiveDoctorId,
@@ -2494,6 +2501,10 @@ window.savePrescription = async function (options = {}) {
         if (options && options.printAfter) {
             window.setTimeout(() => {
                 printPatientPrescription(recordRef.id);
+            }, 180);
+        } else if (options && options.whatsappAfter) {
+            window.setTimeout(() => {
+                sharePrescriptionWhatsApp(recordRef.id);
             }, 180);
         }
     } catch (err) {
@@ -2993,6 +3004,7 @@ function renderPatientRecords(records) {
                         ${latestRx.followUpDate ? `<span class="badge badge-amber">📅 Follow-up: ${escapeHtml(latestRx.followUpDate)}</span>` : ''}
                         <button type="button" class="btn btn-primary btn-xs" onclick="printPatientPrescription('${escapeHtml(latestRx.id)}')">🖨️ Print Rx</button>
                         <button type="button" class="btn btn-outline btn-xs" onclick="downloadPrescriptionPdf('${escapeHtml(latestRx.id)}')">📄 PDF</button>
+                        <button type="button" class="btn btn-outline btn-xs" onclick="sharePrescriptionWhatsApp('${escapeHtml(latestRx.id)}')">📲 WhatsApp</button>
                     </div>
                 </div>
                 ${medsHtml}
@@ -4195,17 +4207,8 @@ window.filterInvoices = function () {
 // 7.2 DIRECT PDF GENERATION & WHATSAPP SHARING
 // =============================================
 
-window.downloadPrescriptionPdf = function (recordId) {
-    const record = cachedRecords.find(r => r.id === recordId);
-    if (!record) {
-        showToast('Record Not Found', 'Refresh and try again.', 'warning');
-        return;
-    }
-    if (!window.jspdf?.jsPDF) {
-        showToast('PDF Fallback', 'Opening print dialog to save as PDF.', 'info');
-        printPatientPrescription(recordId);
-        return;
-    }
+function createPrescriptionPdfBundle(record) {
+    if (!record || !window.jspdf?.jsPDF) return null;
 
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF({ unit: 'pt', format: 'a4' });
@@ -4231,7 +4234,7 @@ window.downloadPrescriptionPdf = function (recordId) {
     const ageGender = [record.patientAge || '', record.patientGender || ''].filter(Boolean).join(' / ') || '—';
     const weightStr = record.vitals?.weight ? `${record.vitals.weight} kg` : '—';
 
-    // Top Header Banner (Navy & Gold accent)
+    // Top Header Banner (Forest Green & Gold accent)
     doc.setFillColor(...navy);
     doc.triangle(pageW * 0.56, 0, pageW, 0, pageW, 74, 'F');
     doc.setFillColor(...gold);
@@ -4402,7 +4405,22 @@ window.downloadPrescriptionPdf = function (recordId) {
     doc.text('Verified Clinic Record', pageW - 125, pageH - 15);
 
     const safeName = String(record.patientName || 'patient').replace(/[^a-z0-9_-]/gi, '_');
-    doc.save(`Prescription_${safeName}_${record.date || 'visit'}.pdf`);
+    return { doc, filename: `Prescription_${safeName}_${record.date || 'visit'}.pdf` };
+}
+
+window.downloadPrescriptionPdf = function (recordId) {
+    const record = cachedRecords.find(r => r.id === recordId);
+    if (!record) {
+        showToast('Record Not Found', 'Refresh and try again.', 'warning');
+        return;
+    }
+    const bundle = createPrescriptionPdfBundle(record);
+    if (!bundle) {
+        showToast('PDF Fallback', 'Opening print dialog to save as PDF.', 'info');
+        printPatientPrescription(recordId);
+        return;
+    }
+    bundle.doc.save(bundle.filename);
     showToast('PDF Downloaded', 'Prescription PDF saved in clinic pad format.', 'success');
 };
 
@@ -4572,7 +4590,7 @@ function renderPrescriptionPadMarkup(r, isDoctorView) {
 
         <div class="rx-pad-actions-bar prescription-actions">
             <button class="btn btn-outline btn-sm" type="button" onclick="downloadPrescriptionPdf('${escapeHtml(r.id || 'record')}')">📄 Download PDF</button>
-            <button class="btn btn-outline btn-sm" type="button" onclick="sharePrescriptionWhatsApp('${escapeHtml(r.id || 'record')}')">📲 WhatsApp</button>
+            <button class="btn btn-outline btn-sm" type="button" onclick="sharePrescriptionWhatsApp('${escapeHtml(r.id || 'record')}')">📲 WhatsApp PDF</button>
             <button class="btn btn-primary btn-sm" type="button" onclick="printPatientPrescription('${escapeHtml(r.id || 'record')}')">🖨️ Print Rx Pad</button>
         </div>
     </article>`;
@@ -4878,9 +4896,18 @@ window.hideMedicineSuggestionsDeferred = function (inputEl) {
     }, 140);
 };
 
-window.sharePrescriptionWhatsApp = function (recordId) {
+function formatWhatsAppDigits(rawPhone) {
+    const digits = String(rawPhone || '').replace(/\D/g, '');
+    if (!digits) return '';
+    if (digits.length === 10) return `91${digits}`;
+    if (digits.length === 11 && digits.startsWith('0')) return `91${digits.slice(1)}`;
+    return digits.length >= 10 ? digits : '';
+}
+
+window.sharePrescriptionWhatsApp = async function (recordId) {
     const record = cachedRecords.find(r => r.id === recordId);
     if (!record) return;
+
     const meds = (Array.isArray(record.medicines) ? record.medicines : []).map((m, i) =>
         `${i + 1}. ${m.name}${m.strength ? ` ${m.strength}` : ''} — ${[m.dosage, m.frequency, m.timing, m.days ? `${m.days} days` : ''].filter(Boolean).join(', ')}`
     );
@@ -4892,10 +4919,48 @@ window.sharePrescriptionWhatsApp = function (recordId) {
         `Diagnosis: ${record.diagnosis || 'Consultation'}`,
         meds.length ? `\n*Medicines:*\n${meds.join('\n')}` : '',
         record.tests ? `\n*Recommended Tests:* ${record.tests}` : '',
-        record.notes ? `\n*Notes:* ${record.notes}` : ''
+        record.followUpDate ? `\n*Next Follow-up:* ${record.followUpDate}` : '',
+        record.notes ? `\n*Advice:* ${record.notes}` : ''
     ].filter(Boolean).join('\n');
 
-    window.open(`https://wa.me/?text=${encodeURIComponent(lines)}`, '_blank', 'noopener');
+    const bundle = createPrescriptionPdfBundle(record);
+    if (bundle && typeof File !== 'undefined' && navigator.share) {
+        try {
+            const pdfBlob = bundle.doc.output('blob');
+            const pdfFile = new File([pdfBlob], bundle.filename, { type: 'application/pdf' });
+            if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
+                await navigator.share({
+                    files: [pdfFile],
+                    title: `${record.clinicName || 'Ayuker Clinic'} Prescription`,
+                    text: lines
+                });
+                showToast('Shared via Native Sheet', 'Prescription PDF attached for WhatsApp!', 'success');
+                return;
+            }
+        } catch (err) {
+            if (err?.name === 'AbortError') return;
+        }
+    }
+
+    if (bundle) {
+        bundle.doc.save(bundle.filename);
+    }
+
+    const linkedAppt = record.appointmentId ? cachedAppointments.find(a => a.id === record.appointmentId) : null;
+    const rawPhone = record.patientPhone || linkedAppt?.phone || (record.patientUid && cachedUsers.find(u => u.id === record.patientUid)?.phone) || '';
+    const waPhone = formatWhatsAppDigits(rawPhone);
+    const waUrl = waPhone
+        ? `https://wa.me/${waPhone}?text=${encodeURIComponent(lines)}`
+        : `https://wa.me/?text=${encodeURIComponent(lines)}`;
+
+    window.open(waUrl, '_blank', 'noopener');
+    showToast(
+        '📥 PDF Ready for WhatsApp',
+        waPhone
+            ? `Downloaded ${bundle?.filename || 'PDF'} & opened patient WhatsApp chat — attach/drop the PDF file to send.`
+            : `Downloaded ${bundle?.filename || 'PDF'} & opened WhatsApp — select patient and attach the downloaded PDF.`,
+        'info'
+    );
 };
 
 window.downloadInvoicePdf = function (invoiceId) {
