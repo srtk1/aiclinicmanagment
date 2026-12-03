@@ -2258,58 +2258,66 @@ window.openPrescriptionModal = async function (apptId, patientName, patientAge, 
     }
 
     openModal('prescriptionModal');
+    window.setTimeout(() => {
+        const diag = document.getElementById('prescDiagnosis');
+        if (diag) diag.focus();
+    }, 60);
 };
 
 function createMedicineEntryMarkup() {
     return `
         <div class="medicine-entry">
-            <label class="rx-field rx-field-name">Tablet / Medicine Name (Brand)
-                <input type="text" class="form-input med-name" list="commonMedicines" placeholder="Type brand or tablet (e.g. Dolo 650)" autocomplete="off" oninput="onMedicineNameInput(this)" required>
+            <label class="rx-field rx-field-name">Tablet / Medicine Name *
+                <div class="med-combobox">
+                    <input type="text" class="form-input med-name" placeholder="Type e.g. para or dolo → Enter" autocomplete="off" oninput="onMedicineNameInput(this)" onkeydown="onMedicineNameKeydown(event, this)" onblur="hideMedicineSuggestionsDeferred(this)" required>
+                    <div class="med-suggest-menu" hidden></div>
+                </div>
             </label>
-            <label class="rx-field rx-field-name">Generic Name / Composition
-                <input type="text" class="form-input med-generic" placeholder="e.g. Paracetamol 650 mg (auto-filled)">
+            <label class="rx-field rx-field-name">Generic / Composition
+                <input type="text" class="form-input med-generic" placeholder="Auto-filled on Enter">
             </label>
             <label class="rx-field">Strength
-                <input type="text" class="form-input med-strength" placeholder="e.g. 650 mg">
+                <input type="text" class="form-input med-strength" placeholder="650 mg">
             </label>
             <label class="rx-field">Dose
-                <input type="text" class="form-input med-dosage" placeholder="e.g. 1 tablet">
+                <input type="text" class="form-input med-dosage" placeholder="1 tab">
             </label>
+            <button type="button" class="btn btn-ghost rx-remove-medicine" aria-label="Remove medicine" onclick="this.closest('.medicine-entry').remove()">✕</button>
             <label class="rx-field">Frequency
-                <input type="text" class="form-input med-frequency" placeholder="e.g. 1-0-1 / BD">
-            </label>
-            <label class="rx-field">Route
-                <select class="form-select med-route">
-                    <option value="">Select route</option>
-                    <option>Oral</option><option>Topical</option><option>Inhalation</option><option>Ophthalmic</option><option>Other</option>
-                </select>
+                <input type="text" class="form-input med-frequency" placeholder="1-0-1 / BD">
             </label>
             <label class="rx-field">Meal timing
                 <select class="form-select med-timing">
-                    <option value="">Not specified</option>
-                    <option>Before food</option><option>After food</option><option>With food</option><option>At bedtime</option>
+                    <option value="">Anytime</option>
+                    <option>After food</option><option>Before food</option><option>With food</option><option>At bedtime</option>
                 </select>
             </label>
-            <label class="rx-field">Duration (days)
-                <input type="number" class="form-input med-days" placeholder="Days" min="1">
+            <label class="rx-field">Days
+                <input type="number" class="form-input med-days" placeholder="5" min="1">
             </label>
-            <label class="rx-field">Quantity
-                <input type="text" class="form-input med-quantity" placeholder="e.g. 10 tablets">
+            <label class="rx-field">Route
+                <select class="form-select med-route">
+                    <option value="">Oral</option>
+                    <option>Oral</option><option>Topical</option><option>Inhalation</option><option>Ophthalmic</option><option>Other</option>
+                </select>
             </label>
-            <label class="rx-field rx-field-instructions">Instructions
-                <input type="text" class="form-input med-instructions" placeholder="Additional directions for this medicine">
+            <label class="rx-field">Qty / Note
+                <input type="text" class="form-input med-instructions" placeholder="e.g. 10 tabs / SOS">
             </label>
-            <button type="button" class="btn btn-ghost rx-remove-medicine" aria-label="Remove medicine" onclick="this.closest('.medicine-entry').remove()">Remove</button>
             <div class="med-meta-hint" style="grid-column:1/-1;font-size:11px;color:var(--text-muted);" hidden></div>
         </div>
     `;
 }
 
-window.addMedicineRow = function () {
+window.addMedicineRow = function (focusInput = false) {
     const list = document.getElementById('medicinesList');
     if (!list) return;
 
     list.insertAdjacentHTML('beforeend', createMedicineEntryMarkup());
+    if (focusInput) {
+        const lastInput = list.lastElementChild?.querySelector('.med-name');
+        if (lastInput) lastInput.focus();
+    }
 };
 
 window.applyMedicinePreset = function (frequency, timing, days) {
@@ -2807,9 +2815,9 @@ function renderPatientAppointments(appts) {
             const latestRx = sortRecordsNewestFirst(cachedRecords)[0];
             if (latestRx && latestRx.date === getLocalDateString()) {
                 upcomingContainer.innerHTML = `
-                    <div style="background:linear-gradient(135deg,#0c2a4d,#163d6e);color:#fff;border:1.5px solid #d4a23f;padding:20px;border-radius:var(--radius-lg);">
+                    <div style="background:linear-gradient(135deg,#0f2f26,#164235);color:#fffdf8;border:1.5px solid #c9993f;padding:20px;border-radius:var(--radius-lg);">
                         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;flex-wrap:wrap;">
-                            <span class="badge" style="background:rgba(212,162,63,0.25);color:#f6e3b6;font-weight:800;">✅ VISIT COMPLETED</span>
+                            <span class="badge" style="background:rgba(201,153,63,0.25);color:#e4c27d;font-weight:800;">✅ VISIT COMPLETED</span>
                             <span style="font-size:13px;opacity:0.9;">Dr. ${escapeHtml(latestRx.doctorName || 'Doctor')}</span>
                         </div>
                         <h3 style="font-size:20px;font-weight:800;margin:4px 0 6px 0;">💊 Prescription Ready: ${escapeHtml(latestRx.diagnosis || 'Consultation')}</h3>
@@ -2820,7 +2828,7 @@ function renderPatientAppointments(appts) {
                             <div class="visit-step is-current">4. Rx Ready ✓</div>
                         </div>
                         <div style="display:flex;gap:10px;flex-wrap:wrap;">
-                            <button class="btn btn-light btn-sm" style="color:#0c2a4d;font-weight:800;" onclick="printPatientPrescription('${escapeHtml(latestRx.id)}')">🖨️ Print Rx Pad</button>
+                            <button class="btn btn-light btn-sm" style="color:#0f2f26;font-weight:800;" onclick="printPatientPrescription('${escapeHtml(latestRx.id)}')">🖨️ Print Rx Pad</button>
                             <button class="btn btn-outline btn-sm" style="color:#fff;border-color:rgba(255,255,255,0.4);" onclick="switchTab('myRecords')">📋 Open Records</button>
                         </div>
                     </div>
@@ -4203,11 +4211,11 @@ window.downloadPrescriptionPdf = function (recordId) {
     const doc = new jsPDF({ unit: 'pt', format: 'a4' });
     const pageW = doc.internal.pageSize.getWidth();
     const pageH = doc.internal.pageSize.getHeight();
-    const navy = [12, 42, 77];
-    const gold = [212, 162, 63];
-    const slate = [237, 243, 248];
-    const ink = [16, 36, 61];
-    const muted = [73, 103, 133];
+    const navy = [15, 47, 38];
+    const gold = [201, 153, 63];
+    const slate = [246, 243, 236];
+    const ink = [17, 36, 29];
+    const muted = [74, 107, 94];
 
     const clinicName = String(record.clinicName || clinicSettingsCache?.clinicName || 'Ayuker Clinic');
     const tagline = String(record.clinicTagline || clinicSettingsCache?.tagline || 'Better Health · Brighter Life');
@@ -4247,7 +4255,7 @@ window.downloadPrescriptionPdf = function (recordId) {
     doc.text(tagline, 106, 58);
 
     // Contact Strip
-    doc.setFillColor(248, 250, 252);
+    doc.setFillColor(246, 243, 236);
     doc.rect(32, 82, pageW - 64, 24, 'F');
     doc.setDrawColor(...navy);
     doc.setLineWidth(1.2);
@@ -4318,7 +4326,7 @@ window.downloadPrescriptionPdf = function (recordId) {
     const meds = Array.isArray(record.medicines) ? record.medicines : [];
     const totalRows = Math.max(meds.length, 5);
     doc.setTextColor(...ink);
-    doc.setDrawColor(51, 78, 104);
+    doc.setDrawColor(141, 163, 153);
     doc.setLineWidth(0.7);
 
     for (let i = 0; i < totalRows; i++) {
@@ -4445,7 +4453,7 @@ function renderPrescriptionPadMarkup(r, isDoctorView) {
     const meds = Array.isArray(r.medicines) ? r.medicines : [];
     const padRows = Math.max(meds.length, 4);
     const adviceLines = buildAdviceLines(r);
-    const caduceusSvg = `<svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="50" cy="50" r="44" stroke="#0c2a4d" stroke-width="3"/><circle cx="50" cy="50" r="38" stroke="#d4a23f" stroke-width="2.5"/><path d="M50 18V82M36 28C44 22 56 22 64 28M34 38C45 32 55 46 66 38M36 52C46 46 54 60 64 52M40 66C47 62 53 70 60 66" stroke="#0c2a4d" stroke-width="3.2" stroke-linecap="round"/></svg>`;
+    const caduceusSvg = `<svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="50" cy="50" r="44" stroke="#0f2f26" stroke-width="3"/><circle cx="50" cy="50" r="38" stroke="#c9993f" stroke-width="2.5"/><path d="M50 18V82M36 28C44 22 56 22 64 28M34 38C45 32 55 46 66 38M36 52C46 46 54 60 64 52M40 66C47 62 53 70 60 66" stroke="#0f2f26" stroke-width="3.2" stroke-linecap="round"/></svg>`;
 
     const tableRowsHtml = Array.from({ length: padRows }, (_, idx) => {
         const m = meds[idx];
@@ -4458,7 +4466,7 @@ function renderPrescriptionPadMarkup(r, isDoctorView) {
         return `
             <tr>
                 <td><strong>${idx + 1}</strong></td>
-                <td><strong>${escapeHtml(m.name || '')}</strong>${m.strength ? ` <span style="color:#496785;">(${escapeHtml(m.strength)})</span>` : ''}</td>
+                <td><strong>${escapeHtml(m.name || '')}</strong>${m.strength ? ` <span style="color:#4a6b5e;">(${escapeHtml(m.strength)})</span>` : ''}</td>
                 <td>${escapeHtml(genericText)}</td>
                 <td>${escapeHtml(doseText)}</td>
                 <td>${escapeHtml(durText)}</td>
@@ -4469,7 +4477,7 @@ function renderPrescriptionPadMarkup(r, isDoctorView) {
     return `
     <article class="prescription-sheet rx-pad" id="prescription-${escapeHtml(r.id || 'record')}">
         <div class="rx-pad-top">
-            <svg class="rx-pad-wave-top" viewBox="0 0 400 90" preserveAspectRatio="none"><path d="M120 0 H400 V72 C320 50 220 20 120 0 Z" fill="#0c2a4d"/><path d="M90 0 C210 28 310 56 400 76 V86 C295 66 190 34 70 0 Z" fill="#d4a23f"/></svg>
+            <svg class="rx-pad-wave-top" viewBox="0 0 400 90" preserveAspectRatio="none"><path d="M120 0 H400 V72 C320 50 220 20 120 0 Z" fill="#0f2f26"/><path d="M90 0 C210 28 310 56 400 76 V86 C295 66 190 34 70 0 Z" fill="#c9993f"/></svg>
             <div class="rx-pad-brand-left">
                 <div class="rx-pad-emblem">${caduceusSvg}</div>
                 <div class="rx-pad-vbar"></div>
@@ -4479,7 +4487,7 @@ function renderPrescriptionPadMarkup(r, isDoctorView) {
                 </div>
             </div>
             <div class="rx-pad-tagline-right">
-                <span style="font-size:20px;">💙</span>
+                <span style="font-size:18px;color:#0f2f26;">✦</span>
                 <div class="rx-pad-tagline-text">${escapeHtml(tagline)}</div>
             </div>
         </div>
@@ -4550,7 +4558,7 @@ function renderPrescriptionPadMarkup(r, isDoctorView) {
                     <span>Next Follow-up : ${escapeHtml(r.followUpDate ? formatDateDDMMYYYY(r.followUpDate) : '__ / __ / ____')}</span>
                 </div>
                 <div class="rx-pad-signature">
-                    <div style="font-size:13px;font-style:italic;color:#496785;margin-bottom:4px;">Dr. ${escapeHtml(doctorName)}</div>
+                    <div style="font-size:13px;font-style:italic;color:#4a6b5e;margin-bottom:4px;">Dr. ${escapeHtml(doctorName)}</div>
                     <div class="rx-pad-signature-line">Doctor's Signature</div>
                     <div style="font-size:11px;">Reg. No. : ${escapeHtml(regNo)}</div>
                 </div>
@@ -4558,7 +4566,7 @@ function renderPrescriptionPadMarkup(r, isDoctorView) {
         </div>
 
         <div class="rx-pad-footer">
-            <span style="font-size:12px;font-weight:700;">💓 ${escapeHtml(clinicName)}</span>
+            <span style="font-size:12px;font-weight:700;color:#e4c27d;">✦ ${escapeHtml(clinicName)}</span>
             <span style="font-size:11px;opacity:0.85;">➕ &nbsp; 💊 &nbsp; 🩺</span>
         </div>
 
@@ -4665,30 +4673,198 @@ function lookupTabletInfo(name) {
     return indianTabletsByName.get(key) || indianTabletsByGeneric.get(key) || null;
 }
 
-window.onMedicineNameInput = function (inputEl) {
-    if (!inputEl) return;
-    const row = inputEl.closest('.medicine-entry');
-    if (!row) return;
-    const match = lookupTabletInfo(inputEl.value);
+const COMMON_FALLBACK_TABLETS = [
+    { name: 'Paracetamol 500', generic: 'Paracetamol', composition: 'Paracetamol 500 mg', category: 'Analgesic / Antipyretic', uses: 'Fever, mild to moderate pain' },
+    { name: 'Paracetamol 650', generic: 'Paracetamol', composition: 'Paracetamol 650 mg', category: 'Analgesic / Antipyretic', uses: 'Fever, body ache, headache' },
+    { name: 'Amoxicillin 500', generic: 'Amoxicillin', composition: 'Amoxicillin 500 mg', category: 'Antibiotic', uses: 'Bacterial infections' },
+    { name: 'Azithromycin 500', generic: 'Azithromycin', composition: 'Azithromycin 500 mg', category: 'Antibiotic', uses: 'Respiratory / throat infections' },
+    { name: 'Cetirizine 10', generic: 'Cetirizine', composition: 'Cetirizine 10 mg', category: 'Antihistamine', uses: 'Allergy, sneezing, cold' },
+    { name: 'Pantoprazole 40', generic: 'Pantoprazole', composition: 'Pantoprazole 40 mg', category: 'PPI / Antacid', uses: 'Acidity, GERD, gastritis' },
+    { name: 'Ibuprofen 400', generic: 'Ibuprofen', composition: 'Ibuprofen 400 mg', category: 'NSAID', uses: 'Pain, inflammation' },
+    { name: 'Metformin 500', generic: 'Metformin', composition: 'Metformin 500 mg', category: 'Antidiabetic', uses: 'Type 2 Diabetes' }
+];
+
+function getMedicineSuggestions(queryText) {
+    const q = String(queryText || '').trim().toLowerCase();
+    if (!q) return [];
+    const pool = [...cachedIndianTablets, ...COMMON_FALLBACK_TABLETS];
+    const seen = new Set();
+    const prefixMatches = [];
+    const otherMatches = [];
+
+    for (const item of pool) {
+        const name = item?.name || '';
+        const generic = item?.generic || '';
+        const comp = item?.composition || '';
+        const uses = item?.uses || '';
+        const key = `${name.toLowerCase()}|${generic.toLowerCase()}`;
+        if (!name || seen.has(key)) continue;
+
+        const nameL = name.toLowerCase();
+        const genL = generic.toLowerCase();
+        const compL = comp.toLowerCase();
+        const usesL = uses.toLowerCase();
+
+        if (nameL.startsWith(q) || genL.startsWith(q)) {
+            seen.add(key);
+            prefixMatches.push(item);
+        } else if (nameL.includes(q) || genL.includes(q) || compL.includes(q) || usesL.includes(q)) {
+            seen.add(key);
+            otherMatches.push(item);
+        }
+    }
+    return [...prefixMatches, ...otherMatches].slice(0, 8);
+}
+
+function applyMedicineMatchToRow(row, match) {
+    if (!row || !match) return;
     const genericInput = row.querySelector('.med-generic');
     const strengthInput = row.querySelector('.med-strength');
     const routeSelect = row.querySelector('.med-route');
     const hintEl = row.querySelector('.med-meta-hint');
 
+    if (genericInput) genericInput.value = match.composition || match.generic || '';
+    if (strengthInput && (!strengthInput.value.trim() || strengthInput.dataset.autoFilled === 'true') && (match.composition || match.name)) {
+        const strengthMatch = (match.composition || match.name).match(/(\d+(?:\.\d+)?\s*(?:mg|mcg|g|ml|IU|%))/i);
+        if (strengthMatch) {
+            strengthInput.value = strengthMatch[1];
+            strengthInput.dataset.autoFilled = 'true';
+        }
+    }
+    if (routeSelect && !routeSelect.value) routeSelect.value = 'Oral';
+    if (hintEl) {
+        hintEl.textContent = `${match.brand ? match.brand + ' · ' : ''}${match.category || ''}${match.uses ? ` · Used for: ${match.uses}` : ''}${match.rxStatus ? ` · ${match.rxStatus}` : ''}`;
+        hintEl.hidden = false;
+    }
+}
+
+window.onMedicineNameInput = function (inputEl, skipSuggestions = false) {
+    if (!inputEl) return;
+    const row = inputEl.closest('.medicine-entry');
+    if (!row) return;
+    const match = lookupTabletInfo(inputEl.value);
+    const hintEl = row.querySelector('.med-meta-hint');
+
     if (match) {
-        if (genericInput) genericInput.value = match.composition || match.generic || '';
-        if (strengthInput && !strengthInput.value.trim() && match.composition) {
-            const strengthMatch = match.composition.match(/(\d+(?:\.\d+)?\s*(?:mg|mcg|g|ml|IU|%))/i);
-            if (strengthMatch) strengthInput.value = strengthMatch[1];
-        }
-        if (routeSelect && !routeSelect.value) routeSelect.value = 'Oral';
-        if (hintEl) {
-            hintEl.textContent = `${match.brand ? match.brand + ' · ' : ''}${match.category || ''} · Used for: ${match.uses || '—'} · ${match.rxStatus || ''}`;
-            hintEl.hidden = false;
-        }
+        applyMedicineMatchToRow(row, match);
     } else if (hintEl) {
         hintEl.hidden = true;
     }
+
+    const menu = row.querySelector('.med-suggest-menu');
+    if (!menu) return;
+    if (skipSuggestions || document.activeElement !== inputEl) {
+        menu.hidden = true;
+        return;
+    }
+
+    const suggestions = getMedicineSuggestions(inputEl.value);
+    if (!suggestions.length) {
+        menu.hidden = true;
+        row._medSuggestions = [];
+        return;
+    }
+
+    row._medSuggestions = suggestions;
+    menu.dataset.activeIndex = '0';
+    menu.innerHTML = suggestions.map((item, idx) => `
+        <button type="button" class="med-suggest-item ${idx === 0 ? 'is-highlighted' : ''}" data-suggest-index="${idx}" onmousedown="event.preventDefault(); selectMedicineSuggestion(this, ${idx});">
+            <span class="med-suggest-main">
+                <strong>${escapeHtml(item.name)}</strong>
+                <small>${escapeHtml(item.composition || item.generic || '')}</small>
+            </span>
+            ${item.category ? `<span class="med-suggest-tag">${escapeHtml(item.category)}</span>` : ''}
+        </button>
+    `).join('');
+    menu.hidden = false;
+};
+
+window.selectMedicineSuggestion = function (el, idx) {
+    const row = el.closest('.medicine-entry');
+    if (!row) return;
+    const list = row._medSuggestions || [];
+    const item = list[idx];
+    if (!item) return;
+
+    const nameInput = row.querySelector('.med-name');
+    const menu = row.querySelector('.med-suggest-menu');
+    if (nameInput) nameInput.value = item.name;
+    applyMedicineMatchToRow(row, item);
+    if (menu) menu.hidden = true;
+
+    const doseEl = row.querySelector('.med-dosage');
+    const freqEl = row.querySelector('.med-frequency');
+    if (doseEl && !doseEl.value.trim()) {
+        doseEl.value = '1 tablet';
+        if (freqEl) freqEl.focus();
+    } else if (freqEl) {
+        freqEl.focus();
+    }
+};
+
+window.onMedicineNameKeydown = function (event, inputEl) {
+    const row = inputEl.closest('.medicine-entry');
+    if (!row) return;
+    const menu = row.querySelector('.med-suggest-menu');
+    const suggestions = row._medSuggestions || [];
+    const menuOpen = menu && !menu.hidden && suggestions.length > 0;
+
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        if (!menuOpen) {
+            if (inputEl.value.trim()) window.onMedicineNameInput(inputEl, false);
+            return;
+        }
+        event.preventDefault();
+        const cur = Number(menu.dataset.activeIndex || 0);
+        const next = event.key === 'ArrowDown'
+            ? (cur + 1) % suggestions.length
+            : (cur - 1 + suggestions.length) % suggestions.length;
+        menu.dataset.activeIndex = String(next);
+        menu.querySelectorAll('.med-suggest-item').forEach((btn, i) => {
+            const active = i === next;
+            btn.classList.toggle('is-highlighted', active);
+            if (active) btn.scrollIntoView({ block: 'nearest' });
+        });
+        return;
+    }
+
+    if (event.key === 'Escape' && menu) {
+        menu.hidden = true;
+        return;
+    }
+
+    if (event.key === 'Enter') {
+        event.preventDefault();
+        if (menuOpen) {
+            const idx = Math.min(Math.max(Number(menu.dataset.activeIndex || 0), 0), suggestions.length - 1);
+            window.selectMedicineSuggestion(inputEl, idx);
+        } else {
+            const freqEl = row.querySelector('.med-frequency');
+            if (freqEl) freqEl.focus();
+        }
+        return;
+    }
+
+    if (event.key === 'Tab' && !event.shiftKey && menuOpen) {
+        const curVal = inputEl.value.trim().toLowerCase();
+        const idx = Math.min(Math.max(Number(menu.dataset.activeIndex || 0), 0), suggestions.length - 1);
+        const picked = suggestions[idx];
+        if (picked && picked.name.toLowerCase() !== curVal) {
+            event.preventDefault();
+            window.selectMedicineSuggestion(inputEl, idx);
+        } else {
+            menu.hidden = true;
+        }
+    }
+};
+
+window.hideMedicineSuggestionsDeferred = function (inputEl) {
+    const row = inputEl?.closest('.medicine-entry');
+    const menu = row?.querySelector('.med-suggest-menu');
+    if (!menu) return;
+    window.setTimeout(() => {
+        menu.hidden = true;
+    }, 140);
 };
 
 window.sharePrescriptionWhatsApp = function (recordId) {
@@ -4974,7 +5150,7 @@ window.applyConsultationTemplate = function (key) {
             const nameInput = row.querySelector('.med-name');
             if (nameInput) {
                 nameInput.value = m.name;
-                window.onMedicineNameInput(nameInput);
+                window.onMedicineNameInput(nameInput, true);
             }
             const strEl = row.querySelector('.med-strength');
             const dosEl = row.querySelector('.med-dosage');

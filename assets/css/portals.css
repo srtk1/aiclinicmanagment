@@ -561,43 +561,211 @@ body.dark-theme .admin-patient-picker .form-select {
 
 .medicine-entry {
   display: grid;
-  grid-template-columns: minmax(180px, 2fr) repeat(4, minmax(110px, 1fr));
-  gap: 12px;
+  grid-template-columns: minmax(175px, 1.5fr) minmax(175px, 1.5fr) 88px 96px auto;
+  gap: 8px 10px;
   align-items: end;
-  padding: 16px;
-  margin-bottom: 12px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
   background: var(--bg-card);
   border: 1px solid var(--border);
-  border-radius: 7px;
+  border-radius: 10px;
 }
 
 .rx-field {
   display: grid;
-  gap: 6px;
+  gap: 3px;
   min-width: 0;
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
 }
 
 .rx-field input,
 .rx-field select {
   min-width: 0;
-  min-height: 40px;
-  font-size: 13px;
+  min-height: 34px;
+  padding: 5px 9px;
+  font-size: 12.5px;
 }
 
 .rx-field-name {
-  grid-column: span 2;
+  grid-column: span 1;
 }
 
 .rx-field-instructions {
-  grid-column: span 3;
+  grid-column: span 1;
 }
 
 .rx-remove-medicine {
-  min-height: 40px;
+  min-height: 34px;
+  padding: 4px 10px;
+  font-size: 12px;
   color: var(--danger);
+}
+
+/* Keyboard-First Medicine Combobox */
+.med-combobox {
+  position: relative;
+  width: 100%;
+}
+
+.med-suggest-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  min-width: 280px;
+  max-height: 230px;
+  overflow-y: auto;
+  background: var(--bg-card);
+  border: 1.5px solid #0f2f26;
+  border-radius: 10px;
+  box-shadow: 0 14px 32px rgba(10, 28, 22, 0.22);
+  z-index: 60;
+  padding: 4px;
+}
+
+.med-suggest-item {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.med-suggest-item.is-highlighted,
+.med-suggest-item:hover {
+  background: #0f2f26;
+  color: #fffdf8;
+}
+
+.med-suggest-item.is-highlighted small,
+.med-suggest-item:hover small {
+  color: #e4c27d;
+}
+
+.med-suggest-main {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.med-suggest-main strong {
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.med-suggest-main small {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.med-suggest-tag {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(201, 153, 63, 0.2);
+  color: #8f681d;
+  flex-shrink: 0;
+}
+
+.med-suggest-item.is-highlighted .med-suggest-tag,
+.med-suggest-item:hover .med-suggest-tag {
+  background: rgba(228, 194, 125, 0.22);
+  color: #e4c27d;
+}
+
+/* Single-Screen Zero-Scroll eRx Modal Workspace */
+.modal.modal-erx {
+  max-width: 1260px;
+  width: 96vw;
+  height: 92vh;
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.modal.modal-erx .modal-header {
+  padding: 12px 20px;
+  flex-shrink: 0;
+}
+
+.modal.modal-erx .modal-body {
+  padding: 14px 20px;
+  overflow-y: auto;
+  flex: 1 1 auto;
+}
+
+.modal.modal-erx .modal-footer {
+  padding: 10px 20px;
+  flex-shrink: 0;
+  background: var(--bg-card);
+  border-top: 1px solid var(--border);
+}
+
+.erx-workspace-grid {
+  display: grid;
+  grid-template-columns: minmax(340px, 0.92fr) minmax(0, 1.38fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.erx-pane {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.erx-vitals-compact {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.erx-vitals-compact input {
+  min-height: 34px;
+  padding: 4px 8px;
+  font-size: 12.5px;
+}
+
+.erx-meds-scroll {
+  max-height: 44vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+@media (max-width: 1060px) {
+  .modal.modal-erx {
+    height: 95vh;
+    max-height: 95vh;
+  }
+  .erx-workspace-grid {
+    grid-template-columns: 1fr;
+  }
+  .medicine-entry {
+    grid-template-columns: 1fr 1fr;
+  }
+  .erx-vitals-compact {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .erx-meds-scroll {
+    max-height: none;
+  }
 }
 
 .rx-safety-note {
@@ -1107,7 +1275,7 @@ body.dark-theme .allergy-alert-banner.is-clear {
 .rx-pad {
   position: relative;
   background: #ffffff !important;
-  color: #10243d !important;
+  color: #11241d !important;
   border: 1px solid #cbd5e1;
   border-radius: 10px;
   overflow: hidden;
@@ -1153,15 +1321,16 @@ body.dark-theme .allergy-alert-banner.is-clear {
 .rx-pad-vbar {
   width: 2px;
   height: 44px;
-  background: #0c2a4d;
+  background: #0f2f26;
 }
 
 .rx-pad-clinic-name {
-  font-size: 20px;
-  font-weight: 800;
-  color: #0c2a4d;
-  letter-spacing: -0.02em;
-  line-height: 1.15;
+  font-family: "Instrument Serif", Georgia, serif;
+  font-size: 24px;
+  font-weight: 400;
+  color: #0f2f26;
+  letter-spacing: -0.01em;
+  line-height: 1.1;
 }
 
 .rx-pad-clinic-sub {
@@ -1184,7 +1353,7 @@ body.dark-theme .allergy-alert-banner.is-clear {
 .rx-pad-tagline-text {
   font-size: 13px;
   font-weight: 700;
-  color: #0c2a4d;
+  color: #0f2f26;
   line-height: 1.25;
 }
 
@@ -1193,12 +1362,12 @@ body.dark-theme .allergy-alert-banner.is-clear {
   grid-template-columns: 1.3fr 1fr 1.1fr;
   gap: 12px;
   padding: 8px 24px;
-  border-top: 1.5px solid #0c2a4d;
-  border-bottom: 1.5px solid #0c2a4d;
-  background: #f8fafc;
+  border-top: 1.5px solid #0f2f26;
+  border-bottom: 1.5px solid #0f2f26;
+  background: #f6f3ec;
   font-size: 11.5px;
   font-weight: 600;
-  color: #0c2a4d;
+  color: #0f2f26;
 }
 
 .rx-pad-contact > div {
@@ -1212,6 +1381,7 @@ body.dark-theme .allergy-alert-banner.is-clear {
 .rx-pad-body {
   position: relative;
   padding: 18px 24px 20px;
+  background: #fffdf8;
 }
 
 .rx-pad-watermark {
@@ -1221,7 +1391,7 @@ body.dark-theme .allergy-alert-banner.is-clear {
   transform: translate(-50%, -50%);
   width: 230px;
   height: 230px;
-  opacity: 0.09;
+  opacity: 0.08;
   pointer-events: none;
   z-index: 0;
 }
@@ -1237,12 +1407,12 @@ body.dark-theme .allergy-alert-banner.is-clear {
 
 .rx-pad-card {
   position: relative;
-  background: #edf3f8;
-  border: 1.5px solid #496785;
+  background: #f6f3ec;
+  border: 1.5px solid #8da399;
   border-radius: 12px;
   padding: 18px 14px 12px;
   font-size: 12px;
-  color: #0c2a4d;
+  color: #0f2f26;
 }
 
 .rx-pad-pill {
@@ -1252,8 +1422,9 @@ body.dark-theme .allergy-alert-banner.is-clear {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: #0c2a4d;
-  color: #ffffff;
+  background: #0f2f26;
+  color: #e4c27d;
+  border: 1px solid rgba(201, 153, 63, 0.55);
   padding: 3px 12px;
   border-radius: 999px;
   font-size: 11px;
@@ -1269,7 +1440,7 @@ body.dark-theme .allergy-alert-banner.is-clear {
 }
 
 .rx-pad-meta-col {
-  border-left: 1px solid #9ab0c4;
+  border-left: 1px solid #b8c7bf;
   padding-left: 10px;
   display: grid;
   gap: 6px;
@@ -1283,7 +1454,7 @@ body.dark-theme .allergy-alert-banner.is-clear {
 }
 
 .rx-pad-line strong {
-  color: #0c2a4d;
+  color: #0f2f26;
 }
 
 .rx-pad-rx-row {
@@ -1296,27 +1467,27 @@ body.dark-theme .allergy-alert-banner.is-clear {
 }
 
 .rx-pad-rx-symbol {
-  font-family: Georgia, 'Times New Roman', serif;
-  font-size: 36px;
+  font-family: "Instrument Serif", Georgia, 'Times New Roman', serif;
+  font-size: 38px;
   font-weight: 700;
-  color: #0c2a4d;
+  color: #0f2f26;
   line-height: 1;
 }
 
 .rx-pad-rx-rule {
   flex: 1;
   height: 2px;
-  background: #0c2a4d;
+  background: linear-gradient(90deg, #0f2f26 0%, #c9993f 100%);
 }
 
 .rx-pad-rx-diag {
   font-size: 12px;
   font-weight: 700;
-  color: #0c2a4d;
-  background: #edf3f8;
+  color: #0f2f26;
+  background: #f6f3ec;
   padding: 4px 10px;
   border-radius: 999px;
-  border: 1px solid #b5c6d8;
+  border: 1px solid #c9993f;
 }
 
 .rx-pad-table-wrap {
@@ -1330,41 +1501,41 @@ body.dark-theme .allergy-alert-banner.is-clear {
   width: 100%;
   border-collapse: collapse;
   font-size: 12px;
-  background: rgba(255, 255, 255, 0.85);
+  background: rgba(255, 253, 248, 0.92);
 }
 
 .rx-pad-table th {
-  background: #0c2a4d;
-  color: #ffffff;
+  background: #0f2f26;
+  color: #f6e3b6;
   font-weight: 700;
   text-align: left;
   padding: 9px 10px;
-  border: 1px solid #0c2a4d;
+  border: 1px solid #0f2f26;
   font-size: 11px;
 }
 
 .rx-pad-table td {
   padding: 8px 10px;
-  border: 1px solid #334e68;
-  color: #10243d;
+  border: 1px solid #8da399;
+  color: #11241d;
   vertical-align: top;
 }
 
 .rx-pad-advice {
   position: relative;
   z-index: 1;
-  border: 1.5px solid #496785;
+  border: 1.5px solid #8da399;
   border-radius: 12px;
   padding: 18px 16px 12px;
   margin-top: 14px;
-  background: rgba(255, 255, 255, 0.9);
+  background: rgba(246, 243, 236, 0.6);
 }
 
 .rx-pad-advice-list {
   margin: 0;
   padding-left: 18px;
   font-size: 12px;
-  color: #10243d;
+  color: #11241d;
   display: grid;
   gap: 5px;
 }
@@ -1384,37 +1555,37 @@ body.dark-theme .allergy-alert-banner.is-clear {
   align-items: center;
   gap: 8px;
   padding: 7px 14px;
-  border: 1.5px solid #496785;
+  border: 1.5px solid #c9993f;
   border-radius: 10px;
   font-size: 12px;
   font-weight: 700;
-  color: #0c2a4d;
-  background: #f8fafc;
+  color: #0f2f26;
+  background: #f6f3ec;
 }
 
 .rx-pad-signature {
   text-align: center;
   min-width: 185px;
   font-size: 12px;
-  color: #0c2a4d;
+  color: #0f2f26;
 }
 
 .rx-pad-signature-line {
-  border-top: 1.5px solid #0c2a4d;
+  border-top: 1.5px solid #0f2f26;
   padding-top: 5px;
   font-weight: 700;
 }
 
 .rx-pad-footer {
   position: relative;
-  background: #0c2a4d;
-  color: #ffffff;
+  background: #0f2f26;
+  color: #fffdf8;
   min-height: 52px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 10px 24px;
-  border-top: 4px solid #d4a23f;
+  border-top: 4px solid #c9993f;
 }
 
 .rx-pad-actions-bar {
@@ -1423,13 +1594,13 @@ body.dark-theme .allergy-alert-banner.is-clear {
   flex-wrap: wrap;
   gap: 8px;
   padding: 10px 24px;
-  background: #f1f5f9;
-  border-top: 1px solid #cbd5e1;
+  background: #f6f3ec;
+  border-top: 1px solid #d9d1c0;
 }
 
 body.dark-theme .rx-pad-actions-bar {
-  background: #1e293b;
-  border-top-color: #334155;
+  background: #142a22;
+  border-top-color: #274438;
 }
 
 @media (max-width: 760px) {
@@ -1441,7 +1612,7 @@ body.dark-theme .rx-pad-actions-bar {
 
   .rx-pad-meta-col {
     border-left: 0;
-    border-top: 1px solid #9ab0c4;
+    border-top: 1px solid #b8c7bf;
     padding-left: 0;
     padding-top: 8px;
   }
@@ -1564,7 +1735,7 @@ body.dark-theme .rx-pad-actions-bar {
 
 .rx-mini-card {
   border: 1px solid var(--border);
-  border-left: 4px solid #0c2a4d;
+  border-left: 4px solid #0f2f26;
   border-radius: 12px;
   padding: 14px 16px;
   background: var(--bg-card);
@@ -1642,7 +1813,7 @@ body.dark-theme .rx-pad-actions-bar {
 }
 
 .live-rx-alert-banner {
-  background: linear-gradient(135deg, #0c2a4d, #163d6e);
+  background: linear-gradient(135deg, #0f2f26, #164235);
   color: #ffffff;
   border: 1.5px solid #d4a23f;
   border-radius: 14px;
