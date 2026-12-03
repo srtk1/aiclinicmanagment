@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Doctor Dashboard | Ayuker Clinic</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230f2f26'/><text x='50' y='72' text-anchor='middle' font-family='Georgia' font-size='68' fill='%23e4c27d'>A</text></svg>">
-    <link rel="stylesheet" href="assets/css/main.css">
+    <link rel="stylesheet" href="assets/css/main.css?v=20261204">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="assets/css/portals.css">
+    <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="assets/css/portals.css?v=20261204">
 </head>
 <body class="portal-shell portal-doctor">
 <div class="app-layout">
@@ -293,8 +293,12 @@
 
             <!-- TAB: PRESCRIPTIONS -->
             <div id="tab-prescriptions" class="tab-content">
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
-                    <h2 style="font-size:20px;font-weight:700;">💊 Recent Prescriptions</h2>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:20px;">
+                    <h2 style="font-size:26px;margin:0;">💊 Issued Prescriptions</h2>
+                    <div class="search-box" style="max-width:320px;">
+                        <span class="search-icon">🔍</span>
+                        <input type="text" id="docRxSearch" placeholder="Search patient or diagnosis..." oninput="filterDoctorPrescriptions()">
+                    </div>
                 </div>
                 <div id="prescriptionsList">
                     <div class="empty-state" style="padding:60px;">
@@ -494,7 +498,15 @@
                         <option value="Artificial tears"></option><option value="Chloramphenicol eye drops"></option>
                         <option value="Lidocaine topical"></option><option value="Hydrocortisone topical"></option><option value="Diclofenac gel"></option>
                     </datalist>
-                    <p class="rx-safety-note">Name suggestions only. Confirm the medicine, strength, dose, route, and duration for this patient before saving.</p>
+                    <p class="rx-safety-note">500 Indian Tablets CSV loaded. Type brand name to auto-fill Generic/Composition &amp; run drug-allergy checks.</p>
+                    <div class="rx-preset-bar">
+                        <span style="font-size:11px;font-weight:700;color:var(--text-muted);align-self:center;">Quick apply to last medicine:</span>
+                        <button type="button" class="rx-preset-chip" onclick="applyMedicinePreset('1-0-1', 'After food', 5)">1-0-1 · After food · 5d</button>
+                        <button type="button" class="rx-preset-chip" onclick="applyMedicinePreset('1-0-0', 'Before food', 7)">1-0-0 · Empty stomach · 7d</button>
+                        <button type="button" class="rx-preset-chip" onclick="applyMedicinePreset('1-1-1', 'After food', 3)">1-1-1 · After food · 3d</button>
+                        <button type="button" class="rx-preset-chip" onclick="applyMedicinePreset('0-0-1', 'At bedtime', 5)">0-0-1 · Bedtime · 5d</button>
+                        <button type="button" class="rx-preset-chip" onclick="applyMedicinePreset('SOS (as needed)', 'After food', 3)">SOS · 3d</button>
+                    </div>
                     <button type="button" class="btn btn-outline btn-sm" onclick="addMedicineRow()">+ Add medicine</button>
                 </div>
 
@@ -516,9 +528,10 @@
             </form>
         </div>
         <div class="modal-footer">
-            <button class="btn btn-outline" type="button" onclick="reviewPrescriptionCompleteness()">AI ✨ Safety & Completeness</button>
+            <button class="btn btn-outline" type="button" onclick="reviewPrescriptionCompleteness()">AI ✨ Safety &amp; Completeness</button>
             <button class="btn btn-outline" onclick="closeModal('prescriptionModal')">Cancel</button>
-            <button class="btn btn-success" onclick="savePrescription()">Save prescription</button>
+            <button class="btn btn-primary" type="button" onclick="savePrescription({ printAfter: true })">💾 Save &amp; Print Rx</button>
+            <button class="btn btn-success" type="button" onclick="savePrescription()">Save prescription</button>
         </div>
         <div id="prescCompletenessOutput" class="ai-helper-output prescription-review-output" role="status" hidden></div>
     </div>
@@ -683,8 +696,8 @@
 
 <!-- App Scripts -->
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
-<script src="js/firestore.js"></script>
-<script src="js/auth.js"></script>
-<script src="js/dashboard.js"></script>
+<script src="js/firestore.js?v=20261204"></script>
+<script src="js/auth.js?v=20261204"></script>
+<script src="js/dashboard.js?v=20261204"></script>
 </body>
 </html>

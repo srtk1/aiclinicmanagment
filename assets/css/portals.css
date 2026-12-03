@@ -1,45 +1,118 @@
 body.portal-shell {
-  --primary: #0c6cf2;
-  --primary-light: #3b8bff;
-  --primary-dark: #0050c8;
-  --primary-gradient: linear-gradient(135deg, #0c6cf2, #3b8bff);
-  --primary-glow: 0 5px 18px rgba(12, 108, 242, 0.16);
-  --accent: #10b981;
-  --accent-light: #34d399;
-  --accent-dark: #059669;
-  --accent-gradient: linear-gradient(135deg, #10b981, #06b6d4);
-  --bg-body: #f0f4f8;
-  --bg-sidebar: #0f172a;
-  --bg-card: #ffffff;
-  --bg-card-hover: #f7faf9;
-  --bg-input: #f5f8f7;
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #94a3b8;
-  --text-link: #0c6cf2;
-  --border: #e2e8f0;
-  --border-light: #f1f5f9;
-  --border-focus: #0c6cf2;
-  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 5px 18px rgba(15, 23, 42, 0.035);
-  font-family: 'Manrope', 'Segoe UI', sans-serif;
+  --ink: #0a1c16;
+  --forest: #0f2f26;
+  --forest-2: #164235;
+  --moss: #1f5a47;
+  --gold: #c9993f;
+  --gold-soft: #e4c27d;
+  --gold-deep: #8d6620;
+  --paper: #f6f3ec;
+  --paper-2: #ece7da;
+
+  --primary: #164235;
+  --primary-light: #1f5a47;
+  --primary-dark: #0a1c16;
+  --primary-gradient: linear-gradient(135deg, #164235, #0f2f26);
+  --primary-glow: 0 6px 20px rgba(15, 47, 38, 0.2);
+  --accent: #c9993f;
+  --accent-light: #e4c27d;
+  --accent-dark: #8d6620;
+  --accent-gradient: linear-gradient(135deg, #c9993f, #8d6620);
+
+  --bg-body: #f6f3ec;
+  --bg-sidebar: #0a1c16;
+  --bg-card: #fffdf8;
+  --bg-card-hover: #f9f6ef;
+  --bg-input: #f1ece0;
+  --bg-input-focus: #fffdf8;
+  --text-primary: #1b2b25;
+  --text-secondary: #4c5d54;
+  --text-muted: #728078;
+  --text-link: #8d6620;
+  --border: rgba(15, 47, 38, 0.14);
+  --border-light: rgba(15, 47, 38, 0.08);
+  --border-focus: #164235;
+  --glass-bg: rgba(246, 243, 236, 0.92);
+  --shadow-card: 0 1px 2px rgba(10, 28, 22, 0.04), 0 8px 24px -8px rgba(10, 28, 22, 0.08);
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
   background-color: var(--bg-body);
-  background-image: repeating-linear-gradient(0deg, transparent 0 35px, rgba(27, 75, 68, 0.018) 36px);
+  background-image: radial-gradient(900px 420px at 90% 0%, rgba(201, 153, 63, 0.08), transparent 65%);
 }
 
 body.portal-shell.dark-theme {
-  --bg-body: #0b1120;
-  --bg-sidebar: #0f172a;
-  --bg-card: #1e293b;
-  --bg-card-hover: #263548;
-  --bg-input: #1e293b;
-  --bg-input-focus: #263548;
-  --text-primary: #f1f5f9;
-  --text-secondary: #94a3b8;
-  --text-muted: #64748b;
-  --border: #334155;
-  --border-light: #1e293b;
-  --glass-bg: rgba(30, 41, 59, 0.94);
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.14), 0 6px 20px rgba(0, 0, 0, 0.12);
+  --bg-body: #08140f;
+  --bg-sidebar: #050d0a;
+  --bg-card: #0f261f;
+  --bg-card-hover: #143229;
+  --bg-input: #142f26;
+  --bg-input-focus: #1a3b30;
+  --text-primary: #f6f3ec;
+  --text-secondary: #bccbc3;
+  --text-muted: #7f9489;
+  --text-link: #e4c27d;
+  --border: rgba(228, 194, 125, 0.18);
+  --border-light: rgba(228, 194, 125, 0.09);
+  --glass-bg: rgba(10, 28, 22, 0.92);
+  --shadow-card: 0 2px 6px rgba(0, 0, 0, 0.24), 0 10px 26px rgba(0, 0, 0, 0.22);
+}
+
+.portal-shell .topbar-title,
+.portal-shell .modal-title,
+.portal-shell h2 {
+  font-family: 'Instrument Serif', Georgia, serif;
+  letter-spacing: -0.01em;
+  font-weight: 400;
+}
+
+.portal-shell .topbar-title {
+  font-size: 24px;
+}
+
+.portal-shell .btn-primary {
+  background: linear-gradient(180deg, #1b4f3e, #0f2f26);
+  color: #fffdf8;
+  border: 1px solid rgba(228, 194, 125, 0.25);
+  box-shadow: 0 8px 20px -10px rgba(15, 47, 38, 0.75);
+}
+
+.portal-shell .btn-primary:hover {
+  background: linear-gradient(180deg, #215e4a, #164235);
+}
+
+.portal-shell .stat-card-icon.blue {
+  background: #dcefe5;
+  color: #0f2f26;
+}
+
+.portal-shell .stat-card-icon.green {
+  background: #e4ecd9;
+  color: #164235;
+}
+
+.portal-shell .stat-card-icon.amber {
+  background: #f6e8c6;
+  color: #8d6620;
+}
+
+.portal-shell .stat-card-icon.violet {
+  background: #e6e3f1;
+  color: #3f3668;
+}
+
+.portal-shell .stat-card-icon.rose {
+  background: #f3e0d8;
+  color: #8f3524;
+}
+
+.portal-shell .stat-card-icon.cyan {
+  background: #d9ebec;
+  color: #155157;
+}
+
+.portal-shell .sidebar-item.active {
+  background: rgba(201, 153, 63, 0.16);
+  color: #e4c27d;
+  box-shadow: inset 3px 0 #c9993f;
 }
 
 .portal-shell .sidebar {
@@ -87,9 +160,9 @@ body.portal-shell.dark-theme {
 }
 
 .portal-shell .sidebar-item.active {
-  background: rgba(12, 108, 242, 0.2);
-  color: #8dbaff;
-  box-shadow: inset 2px 0 #3b8bff;
+  background: rgba(201, 153, 63, 0.16);
+  color: #e4c27d;
+  box-shadow: inset 3px 0 #c9993f;
 }
 
 .portal-shell .sidebar-item:hover {
@@ -325,13 +398,15 @@ body.dark-theme .admin-patient-picker .form-select {
 }
 
 .portal-shell .btn-primary {
-  background: #0c6cf2;
-  box-shadow: none;
+  background: linear-gradient(180deg, #1b4f3e, #0f2f26);
+  color: #fffdf8;
+  border: 1px solid rgba(228, 194, 125, 0.25);
+  box-shadow: 0 8px 20px -10px rgba(15, 47, 38, 0.75);
 }
 
 .portal-shell .btn-primary:hover:not(:disabled) {
-  background: #0050c8;
-  box-shadow: 0 4px 12px rgba(12, 108, 242, 0.18);
+  background: linear-gradient(180deg, #215e4a, #164235);
+  box-shadow: 0 8px 18px -8px rgba(15, 47, 38, 0.5);
 }
 
 .portal-shell .btn-outline {
@@ -339,7 +414,8 @@ body.dark-theme .admin-patient-picker .form-select {
 }
 
 .portal-shell .btn-outline:hover:not(:disabled) {
-  background: rgba(12, 108, 242, 0.06);
+  background: rgba(201, 153, 63, 0.1);
+  border-color: var(--gold);
 }
 
 .portal-shell .form-input,
@@ -890,30 +966,135 @@ body.dark-theme .allergy-alert-banner.is-clear {
     print-color-adjust: exact !important;
   }
 
+  html, body {
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
   body.prescription-printing .app-layout,
   body.prescription-printing .modal-overlay,
   body.prescription-printing .notif-panel,
   body.prescription-printing .toast-container,
   body.prescription-printing .loader-overlay,
-  body.prescription-printing .prescription-actions {
+  body.prescription-printing .prescription-actions,
+  body.prescription-printing .rx-pad-actions-bar {
     display: none !important;
   }
 
   body.prescription-printing #rxPrintMount {
     display: block !important;
-    width: 100%;
-    margin: 0;
-    padding: 0;
-    background: #ffffff;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
   }
 
-  body.prescription-printing #rxPrintMount .prescription-sheet {
+  body.prescription-printing #rxPrintMount .prescription-sheet,
+  body.prescription-printing #rxPrintMount .rx-pad {
     margin: 0 !important;
-    border: 0 !important;
+    border: 1px solid #cbd5e1 !important;
     box-shadow: none !important;
     width: 100% !important;
     page-break-inside: avoid;
+    break-inside: avoid;
   }
+}
+
+.quick-actions-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.slot-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(86px, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.slot-chip {
+  padding: 7px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.slot-chip:hover:not(:disabled) {
+  border-color: var(--gold);
+  background: rgba(201, 153, 63, 0.12);
+}
+
+.slot-chip.is-selected {
+  background: #0f2f26;
+  color: #e4c27d;
+  border-color: #0f2f26;
+}
+
+.slot-chip.is-taken {
+  opacity: 0.42;
+  text-decoration: line-through;
+  cursor: not-allowed;
+  background: var(--bg-input);
+}
+
+.rx-preset-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 4px;
+}
+
+.rx-preset-chip {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.rx-preset-chip:hover {
+  border-color: var(--gold);
+  background: rgba(201, 153, 63, 0.14);
+}
+
+.health-snapshot-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.health-snapshot-item {
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+}
+
+.health-snapshot-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.health-snapshot-value {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--text-primary);
+  margin-top: 3px;
 }
 
 #rxPrintMount {
@@ -925,14 +1106,14 @@ body.dark-theme .allergy-alert-banner.is-clear {
    ============================================= */
 .rx-pad {
   position: relative;
-  background: #ffffff;
-  color: #10243d;
+  background: #ffffff !important;
+  color: #10243d !important;
   border: 1px solid #cbd5e1;
   border-radius: 10px;
   overflow: hidden;
   margin-bottom: 20px;
   box-shadow: var(--shadow-card);
-  font-family: 'Manrope', 'Segoe UI', sans-serif;
+  font-family: 'Plus Jakarta Sans', 'Segoe UI', sans-serif;
 }
 
 .rx-pad-top {
