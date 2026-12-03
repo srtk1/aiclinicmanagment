@@ -1,0 +1,605 @@
+ignore this file AYUKER CLINIC - PROJECT ARCHITECTURE AND DATA-FLOW ANALYSIS
+Analysis date: 2026-10-08
+
+======================================================================
+1. EXECUTIVE SUMMARY
+======================================================================
+
+Ayuker Clinic is a browser-based clinic-management application built from
+static HTML, CSS, and JavaScript files. Firebase Authentication provides
+account sign-in. Cloud Firestore stores user profiles, appointments,
+doctor directory entries, medical records/prescriptions, notifications,
+activity logs, and clinic settings. The browser uses Firebase's Compat SDK
+and receives realtime collection updates through Firestore listeners.
+
+There is no active Node/Express server project or active Cloudflare Worker
+in the application root. The old Render server draft and duplicate Firebase
+stub were unused and have been removed. An email/PDF Worker is archived in
+future-updates/email-prescription/ and is ON HOLD. Active prescription save
+currently writes to Firestore, marks its appointment completed, and creates
+an in-app patient notification. It does not send email or make a Worker call.
+
+The site has five HTML entry pages:
+- index.html: public clinic landing page.
+- login.html: email/password signup and login, plus Google sign-in.
+- admin.html: clinic administration and reporting.
+- doctor.html: doctor/receptionist workspace and prescription composer.
+- patient.html: patient appointments, doctor directory, profile and records.
+
+======================================================================
+2. RUNTIME AND ARCHITECTURE
+======================================================================
+
+The deployed site is static. The browser loads Firebase SDK files from
+Google's CDN, page-specific HTML, local JavaScript, local CSS, and some
+third-party assets. No bundler/build pipeline or root package.json is part
+of the active site.
+
+Request/data flow:
+
+  Browser page
+    |-- Firebase Auth Compat SDK ----------------------> Firebase Auth
+    |-- Firestore Compat SDK <-------------------------> Cloud Firestore
+    |       users, appointments, slots, doctors_info,
+    |       medical_records, notifications,
+    |       activity_logs, clinic_settings
+    |-- Chart.js CDN ----------------------------------> admin analytics
+    |-- Google Fonts / Unsplash -----------------------> public visual assets
+    |-- /api/clinic-insights --------------------------> expected external route
+                                                        (not present in this repo)
+
+The admin AI-insights panel optionally requests /api/clinic-insights. This
+workspace contains no such implementation; if it is unavailable, the panel
+keeps its local appointment analysis visible. Treat Gemini-backed generation
+as externally hosted or incomplete until that API is located and verified.
+
+Firebase bootstrap is in js/firestore.js. It initializes project
+"ayuclinic", exports auth/db globally, configures Firebase Auth SESSION
+persistence (tab-scoped), and attempts Firestore IndexedDB persistence with
+synchronizeTabs enabled. Firestore's multi-tab cache is separate from Auth
+persistence; signing into another role in another tab should not replace
+the first tab's auth identity.
+
+======================================================================
+3. FILE AND PAGE RESPONSIBILITIES
+======================================================================
+
+ACTIVE ROOT FILES
+
+index.html
+  Public landing page: clinic introduction, calls to action, service and
+  feature sections, clinic-intelligence marketing content. Loads
+  assets/css/main.css and assets/css/landing.css. The hero photo comes from
+  Unsplash. Inline JavaScript handles scroll state and reveal animation.
+
+login.html
+  Login/register interface. Loads Firebase SDK, js/firestore.js and
+  js/auth.js. Account registration creates patient accounts only. Google
+  OAuth is available if enabled and the current domain is authorized in
+  Firebase Authentication.
+
+admin.html
+  Admin dashboard shell and content: overview, appointments, patients,
+  users, doctors, walk-ins, analytics, AI insights, activity logs and clinic
+  settings. Loads Chart.js, Firebase SDK, and all three local JS modules.
+
+ doctor.html
+  Doctor/receptionist dashboard shell: overview, live queue, appointments,
+  patient search/filter, walk-in workflows, prescription list/composer.
+  The table supports filtering by patient and prescription creation from an
+  appointment. Receptionist-only navigation is controlled using data-role.
+
+patient.html
+  Patient portal: overview, appointments, doctor directory/booking, medical
+  records/prescriptions and profile. Admins can enter a labelled patient view
+  and explicitly select a patient record; actions remain attributed to the
+  signed-in admin account.
+
+js/firestore.js
+  Firebase project configuration/bootstrap, per-tab Auth persistence,
+  Firestore service export and optional local Firestore persistence.
+
+js/auth.js
+  Signup/login, Google sign-in, role/profile resolution, protected routes,
+  session metadata, idle timeout, account state listener, online status,
+  cross-tab explicit logout broadcast, activity logging and role UI access.
+  BACKEND_URL is empty. callBackend() is a disabled optional integration;
+  login/signup continue using local Firebase/Firestore handling when absent.
+
+js/dashboard.js
+  Shared dashboard controller and all active UI/data workflows: navigation,
+  modal/toast helpers, notifications, admin data subscriptions/rendering,
+  users/doctors management, analytics, doctor queue and prescriptions,
+  patient context, bookings, profile updates, exports and HTML escaping.
+
+assets/css/main.css
+  Base design system, shared layouts, forms, tables, overlays, landing/auth
+  and dashboard components.
+
+assets/css/portals.css
+  Admin/doctor/patient visual layer, portal theme, prescription sheet,
+  responsive layout and print rules.
+
+assets/css/landing.css
+  Landing-page visual layout and responsive styling.
+
+firestore.rules
+  Firestore Rules source. It must be manually published to the Firebase
+  project for the live database to use these rules.
+
+FIREBASE_SETUP.md
+  Current operational notes for publishing Firestore Rules and the email
+  hold status. Kept because current security rules still need deployment and
+  the email archive is referenced from it.
+
+REMOVED UNUSED ROOT FILES
+
+- temp: obsolete Render/Express/Firebase Admin backend draft. It was not
+  included by any HTML page, contained placeholder deployment values and
+  duplicated/broken auth logic. No real service-account JSON was present.
+- js/firestorech.js.txt: incomplete duplicate Firebase bootstrap containing
+  placeholder config strings. It was not loaded by any page.
+
+FUTURE / INACTIVE FILES
+
+future-updates/email-prescription/README.md
+  States that prescription email/PDF delivery is ON HOLD and lists future
+  review requirements.
+
+future-updates/email-prescription/cloudflare-worker/
+  Archived Cloudflare Worker, Wrangler configuration and pdf-lib dependency
+  manifest. No active HTML or JavaScript imports this folder. Do not deploy
+  unless email is explicitly resumed and reviewed.
+
+======================================================================
+4. AUTHENTICATION, ROLES, SESSIONS
+======================================================================
+
+ACCOUNT CREATION
+
+1. Email/password signup creates a Firebase Auth account.
+2. The client writes users/{uid} with role=patient, contact data, active and
+   login/online timestamps.
+3. The exact clinic super-admin email is treated specially and must verify
+   its email before admin access.
+4. Admin-created doctor/receptionist accounts use a secondary Firebase app
+   instance in the same browser to create Auth credentials without replacing
+   the current admin's Auth session, then write profile/directory documents.
+
+LOGIN
+
+1. Email/password or Google OAuth authenticates through Firebase Auth.
+2. js/auth.js reads users/{uid}, resolves the effective role and checks
+   isActive/roleVerified where applicable.
+3. User display/role metadata is copied into tab-scoped sessionStorage.
+4. redirectByRole() navigates to admin.html, doctor.html or patient.html.
+5. protectRoute() repeats the role/profile check on each protected page.
+6. Dashboard initialization attaches Firestore realtime listeners.
+
+ROLES
+
+- admin: clinic-wide dashboard access; can use Doctor/Patient page views.
+- doctor: assigned appointments and doctor-owned medical records.
+- receptionist: clinic appointment/walk-in operations where allowed.
+- patient: own appointments, own records, doctor directory, own profile.
+
+Admin view is a presentation mode. Firebase's authenticated role remains
+admin; currentRole changes only to render the selected portal UI. Admin
+patient mode can select a patient context. Admin-created bookings/updates
+retain admin actor/audit fields rather than impersonating the patient.
+
+SESSION BEHAVIOR
+
+- Firebase Auth uses SESSION persistence, so each tab has an independent
+  identity. Signing into a doctor tab should not replace a patient/admin
+  tab's Auth identity.
+- Explicit logout sends a same-origin BroadcastChannel/localStorage signal
+  so sibling app tabs also sign out.
+- Idle timeout is 30 minutes. Activity time is synchronized through
+  localStorage for tabs sharing the same UID; activity/focus restores the
+  inactivity clock.
+- sessionStorage stores convenience display/session fields only; it is not
+  an authorization boundary. Firestore Rules are the data authorization
+  boundary.
+- localStorage also stores login-attempt lockout counters, theme preference,
+  shared per-user activity time, and a logout signal.
+
+======================================================================
+5. ACTIVE FIRESTORE COLLECTIONS AND DATA
+======================================================================
+
+users/{uid}
+  Purpose: account profile and role/status source of truth.
+  Typical fields: uid, name, email, phone, role, roleVerified, isActive,
+  profilePhoto, isOnline, createdAt, lastLogin, lastActivity,
+  claimsUpdatedAt, age, gender, bloodGroup, address, notes, specialty,
+  fee, room, availability, bio.
+  Written by: signup/self profile update; admin user/doctor management;
+  auth/account status handlers.
+  Read by: owner, admin, doctor/receptionist for profile context (subject
+  to the active rules).
+
+appointments/{appointmentId}
+  Purpose: online bookings, walk-ins, queue state and consultation link.
+  Typical fields: patientUid (may be empty for walk-in), patientName, email,
+  age, phone, createdByUid, createdByRole, adminAssisted, doctorId,
+  doctorName, department, date, time, slotId, symptoms, type, status,
+  createdAt, updatedAt, completedAt.
+  Written by: patient booking transaction; admin/receptionist walk-in;
+  doctor/admin status and prescription completion.
+  Realtime readers: admin/receptionist all allowed appointments; doctor
+  appointments assigned to their UID; patient appointments matching UID.
+
+appointment_slots/{doctorId_date_time}
+  Purpose: reserve a doctor/date/time combination against duplicate booking.
+  Typical fields: doctorId, date, time, appointmentId, createdAt.
+  Online booking reads/creates slot and appointment in one Firestore
+  transaction. Cancellation can delete the linked slot.
+
+ doctors_info/{doctorUid}
+  Purpose: browsable clinician directory separate from Auth/profile data.
+  Typical fields: id, uid, name, email, phone, specialty, fee, availability,
+  room, bio, status, roleVerified, createdAt.
+  Public read supports the landing/booking directory; admin or approved
+  doctor manages writes.
+
+medical_records/{recordId}
+  Purpose: consultation outcome and prescription data.
+  Typical fields: appointmentId, patientUid, patientName, doctorId,
+  doctorName, createdByRole, clinicName, diagnosis, medicines[], tests,
+  notes, date, timestamp.
+  medicines[] entries: name, strength, dosage, frequency, route, timing,
+  days, quantity, instructions.
+  Written when a doctor/admin view saves a prescription. The appointment
+  status is then marked completed. Patient portal renders a branded
+  prescription sheet and print action. Email is currently not part of this
+  flow.
+
+notifications/{notificationId}
+  Purpose: in-app realtime notifications.
+  Typical fields: userId, patientUid, doctorId, targetRole, title, message,
+  type, read, createdAt.
+  Created for bookings, prescriptions, status changes, settings, etc.
+  Queries are split by role/user identifiers; mark-read actions update read.
+
+activity_logs/{logId}
+  Purpose: audit trail for login, page access, logout, role/user management,
+  booking, prescription and status changes.
+  Typical fields: userId, userRole, action, targetId, timestamp.
+
+clinic_settings/main
+  Purpose: clinic identity and operating settings.
+  Typical fields: clinicName, tagline, openTime, closeTime,
+  consultationFee, slotDuration, emergencyPhone, address, status,
+  updatedAt. Public read; admin write under current rules.
+
+No active Firebase Storage upload, payment collection, or email collection
+is initialized by current source. Prescription data and uploaded-file data
+are not sent to Storage; there is no upload feature in the active flow.
+
+======================================================================
+6. PAGE WORKFLOWS
+======================================================================
+
+PUBLIC / LOGIN
+- index.html is a public marketing/service landing page; it does not initialize
+  Firebase data listeners.
+- login.html offers email/password and Google OAuth login/register.
+- Signup is patient-only. Doctor/receptionist access requires admin-created
+  or admin-approved profile data.
+
+ADMIN
+- Realtime listeners: appointments, users, doctors_info, activity_logs.
+- Renders overview metrics, patient/user/doctor tables and charts.
+- Creates/deactivates users, creates doctor accounts, changes permitted
+  roles, registers walk-ins, edits clinic_settings/main.
+- Doctor Portal and Patient Portal shortcuts navigate within the same tab.
+- Admin-view Doctor page reads clinic-wide appointment/record data under
+  admin authorization and shows a return-to-admin banner.
+- Admin-view Patient page has a realtime patient selector. Selected patient
+  context controls appointment/record/profile queries. Writes stay attributed
+  to the signed-in admin and bookings are marked adminAssisted.
+
+DOCTOR / RECEPTIONIST
+- Doctor listeners query appointments by doctorId and medical_records by
+  doctorId; admin/receptionist views may read clinic-wide data.
+- Doctor queue shows today's waiting/in-progress patients; My Appointments
+  includes search/status/patient filtering and Select & Prescribe actions.
+- Prescription composer captures diagnosis, generic/medicine name, strength,
+  dose, frequency, route, meal timing, duration, quantity, instructions,
+  tests and notes. Generic suggestions are name-only; no dose is auto-made.
+- Save writes medical_records/{id}, marks linked appointment completed,
+  creates in-app patient notification and activity log.
+- Receptionist can register walk-ins; walk-in documents may not have a
+  patientUid, so prescription can be linked to appointment only and no
+  patient-specific portal/email route is implied.
+
+PATIENT
+- Realtime listeners: appointments where patientUid == current context,
+  medical_records where patientUid == current context, and doctors_info.
+- Supports appointment booking with a transaction-based slot reservation,
+  viewing/printing prescription sheets, and editing own profile.
+- Admin patient view changes current patient context but retains admin
+  authenticated actor identity.
+
+======================================================================
+7. MAIN JAVASCRIPT FUNCTION MAP
+======================================================================
+
+js/firestore.js
+- Initializes Firebase app, Auth and Firestore; sets SESSION Auth
+  persistence; attempts Firestore IndexedDB persistence.
+
+js/auth.js
+- isSuperAdminEmail(), getCurrentPage(), getEffectiveRole(): identity/role
+  helpers.
+- getLoginAttempts(), recordFailedAttempt(), clearLoginAttempts(),
+  isAccountLocked(): browser-side failed-login cooldown.
+- startIdleTracking(), resetIdleTimer(): 30-minute idle lifecycle.
+- startAccountListener(), stopAccountListener(): active/deactivated account
+  monitoring and role changes.
+- callBackend(): optional backend helper; BACKEND_URL is currently empty, so
+  calls are skipped and local Firebase flow is used.
+- resolveUserRole(): reads/initializes Firestore profile and derives role.
+- redirectByRole(), protectRoute(): page routing and authorization UX.
+- Google popup/redirect result handlers, handleLogout(), checkRoleAccess().
+
+js/dashboard.js
+- switchTab(), openModal(), closeModal(), toggleSidebar(), toggleDarkMode().
+- subscribeNotifications(), createNotification(), markNotificationRead(),
+  markAllNotificationsAsRead().
+- ensureCoreCollectionsExist(): initializes clinic_settings/main if absent.
+- initDashboard(): sets account role vs portal view role and routes to the
+  page initializer.
+- initAdminDashboard(), renderAdminAppointments(), renderAdminUsers(),
+  renderAdminPatients(), renderAdminDoctors(), updateAdminStats(),
+  renderActivityLogs(), renderAnalyticsCharts(), renderAiInsights().
+- saveDoctorInfo(), submitCreateUser(), confirmRoleChange(), status/deactivate
+  helpers, viewPatientHistory(), CSV export and search/filter helpers.
+- initDoctorDashboard(), renderDoctorQueue(), renderDoctorPrescriptionsList(),
+  openPrescriptionModal(), addMedicineRow(), savePrescription().
+- initPatientDashboard(), loadPatientContext(), renderPatientAppointments(),
+  renderPatientDoctors(), renderPatientRecords(), openBookModal(),
+  confirmBooking(), updateAppointmentStatus(), cancelAppointment().
+- escapeHtml() is used when writing dynamic data into HTML templates.
+
+======================================================================
+8. SECURITY, PRIVACY AND CONFIDENTIAL INFORMATION
+======================================================================
+
+Configuration versus secrets:
+- js/firestore.js contains Firebase Web SDK configuration, including a Web
+  API key. Firebase web API keys identify a Firebase project and are normally
+  visible in client apps; they are not equivalent to a service-account private
+  key. Restrict the key to required APIs/referrers in Google Cloud/Firebase.
+- Never commit/share passwords, Firebase service-account JSON/private keys,
+  EmailJS Private Key, Cloudflare secrets, OAuth client secrets, patient
+  exports, or .env files. None should be placed in frontend HTML/JS.
+- future-updates/email-prescription contains placeholders/config structure,
+  not active credentials. Keep any future EmailJS private key in Cloudflare
+  Worker secrets only.
+- Patient details, contact data, symptoms and prescriptions are sensitive
+  health data. Use minimum access, secure hosting, consent/retention policies,
+  and jurisdiction-specific compliance review; this repo alone does not
+  establish HIPAA or other legal compliance.
+
+Review items in current rules/source:
+- Publish firestore.rules to project ayuclinic; editing this file does not
+  change live Firebase Rules automatically.
+- isAdmin() accepts the Firestore profile role admin or the exact admin email
+  claim; the rule itself does not check email_verified for the email branch.
+- users/{uid} get currently permits any approved doctor/receptionist to get
+  any user document by known UID; profile PII exposure should be reviewed.
+- appointment_slots create/update currently accepts any signed-in user whose
+  profile role helper passes; slot-to-appointment consistency should be
+  tightened before production.
+- notifications create currently allows any signed-in user. Validate actor,
+  recipient and target fields more strictly if notifications become a trust
+  boundary.
+- doctors_info and clinic_settings are public-readable under current rules.
+- Admin/doctor UI roles are not themselves security boundaries; Firestore
+  Rules are authoritative. Rules need Firebase Emulator/Console testing after
+  deployment.
+- Admin AI Operations Summary optionally calls /api/clinic-insights. The route
+  is not implemented in this workspace, so Gemini-backed generation is not
+  complete or locally deployable. The browser sends appointment aggregate
+  metrics with a Firebase ID token; the expected hosting environment supplies
+  FIREBASE_API_KEY and GEMINI_API_KEY. Do not put Gemini secrets in browser code.
+- The admin panel renders local appointment-count, queue, weekday and
+  time-window analysis without an API. If the Gemini endpoint is unavailable,
+  this rules-based baseline remains visible and is labelled "AI ✨ Local
+  analysis"; a successful endpoint response is labelled "AI ✨ Gemini API".
+- Doctor "Organize into notes" formats only patient-entered symptom/reason
+  text on-device; it does not infer diagnoses or treatment. Patient "Prepare
+  for visit" creates a general appointment checklist locally and does not send
+  symptom text to a service. These are deterministic helpers, not generative
+  models, and their UI labels should not imply clinical decision support.
+- Patient "Summarize timeline" locally lists the latest stored record dates
+  and clinician-entered diagnoses. Doctor "Review completeness" checks for
+  blank prescription fields but does not select or recommend treatment. Both
+  operate in the current browser and do not call a model/API.
+
+GEMINI INTEGRATION STILL REQUIRED
+- Implement and deploy POST /api/clinic-insights in a trusted server-side
+  environment (for example Cloudflare Pages Functions), validate Firebase ID
+  tokens and admin authorization, and apply request-size/rate limits.
+- Keep GEMINI_API_KEY server-side; verify FIREBASE_API_KEY/GEMINI_API_KEY
+  environment configuration and the Gemini model/API version used by the route.
+- Define and validate a stable response contract: summary string and an array
+  of operational recommendation strings. Handle malformed, empty, throttled,
+  timed-out and provider-error responses without exposing secrets.
+- Minimize transmitted data to aggregate metrics only; do not send patient
+  names, contact details, symptoms, prescriptions or record content to Gemini.
+- Add endpoint tests for auth/role rejection, schema validation, provider
+  failures, rate limits and successful response parsing; then verify the live
+  route and secret configuration in the deployment environment. The current
+  static repository has no endpoint tests or deployment configuration for it.
+
+======================================================================
+9. EXTERNAL DEPENDENCIES AND DEPLOYMENT
+======================================================================
+
+- Firebase Auth/Firestore Compat SDK 10.7.1 via gstatic CDN.
+- Chart.js via jsDelivr CDN; admin.html currently includes a pinned script in
+  the head and another Chart.js script near the bottom (duplicate load).
+- Google Fonts (Inter and Manrope) and Unsplash hero image are external
+  dependencies; browser privacy/ad-block/network settings may affect them.
+- Static site can be served from a static host/Cloudflare Pages. The expected
+  AI route is separate and absent from this repository.
+- Active site has no root Node build/test package. Worker/package manifests
+  are archived and inactive.
+- FIREBASE_SETUP.md is retained because it documents deployment of the active
+  Firestore rules and points to the email hold archive; it is not a dead file.
+
+======================================================================
+10. EMAIL/PDF FEATURE STATUS
+======================================================================
+
+ON HOLD. Active code does not send email, invoke Cloudflare Worker, generate a
+PDF, or write to a mail collection. Active behavior is Firestore prescription
+save plus in-app notification.
+
+Reference Worker/PDF files are under future-updates/email-prescription/. They
+must not be deployed or enabled unless the feature is explicitly resumed,
+EmailJS attachment-plan limits are verified, secrets are configured outside
+the repo, and patient privacy/delivery requirements are approved.
+
+======================================================================
+11. CONFIRMED UNUSED FILE CLEANUP
+======================================================================
+
+Removed from the active project:
+- temp: obsolete unreferenced Render/Express/Firebase Admin backend draft with
+  placeholder deployment values and legacy auth/claims code.
+- js/firestorech.js.txt: unreferenced duplicate Firebase initializer with
+  placeholder project configuration.
+
+Retained:
+- FIREBASE_SETUP.md: required operational note for publishing active rules.
+- future-updates/email-prescription/: intentionally archived future feature.
+
+======================================================================
+12. DATA STORAGE, CLOUD SERVICES AND WHAT NOT TO SHARE
+======================================================================
+
+CONFIRMED FROM THIS REPOSITORY
+- Firebase project ID is ayuclinic. Firebase Authentication handles account
+  sign-in and stores the authentication account/credential state; passwords
+  are not written as plaintext by this application.
+- Cloud Firestore is the active persistent application database. It stores
+  the collections described in section 5: user/doctor profiles and contact
+  details, appointment dates/times/status and patient-entered symptoms,
+  consultation diagnoses/prescriptions/notes, notifications, audit events,
+  clinic settings and appointment-slot reservations.
+- Firestore is configured for optional IndexedDB persistence. This can cache
+  Firestore data in the browser on the device; it is not a separate Cloudflare
+  database. Clear site data only with awareness that offline cache will also
+  be cleared.
+- sessionStorage holds convenience identity/display fields for the active
+  tab; localStorage holds login-attempt counters, theme, cross-tab activity
+  time and logout signals. Do not treat browser storage as a secure vault.
+- Firebase Storage is named in the Firebase web configuration, but active
+  source has no Storage upload/read workflow. The application does not upload
+  patient files, photos or prescription PDFs to Firebase Storage.
+- No active Cloudflare Worker, Pages Function, KV, R2, D1 or Durable Object
+  storage binding is configured in this repository. The archived Wrangler
+  file has only project/origin and EmailJS placeholder variables. Whether a
+  separate live website is hosted on Cloudflare cannot be verified from this
+  source tree or its deployment dashboard.
+
+ARCHIVED CLOUDFLARE EMAIL WORKER (ON HOLD; NOT CURRENTLY CALLED)
+- If reactivated, the archived Worker would use a Firebase ID token to read
+  user, prescription, appointment and clinic-setting documents from Firestore.
+  It would assemble email content and optionally generate a PDF in request
+  memory, then send the recipient address, patient/doctor names, diagnosis,
+  prescription fields and optional PDF content to EmailJS.
+- The Worker source writes no patient record to Cloudflare KV, R2, D1 or a
+  mail collection. This does not prove absence of provider request logs or
+  retention; Cloudflare and EmailJS handling/retention must be checked before
+  deploying. Email delivery is not active in the clinic UI today.
+- On reactivation, keep EMAILJS_PRIVATE_KEY and any Firebase/Gemini private
+  credentials in Cloudflare's encrypted secret store, never in wrangler.toml,
+  frontend code, screenshots or source control. Non-secret service/template
+  IDs may be Worker environment variables, but still should not be mistaken
+  for patient data storage.
+
+NEVER SHARE OR COMMIT
+- Firebase passwords, Firebase ID/refresh tokens, session cookies, OAuth
+  client secrets, service-account JSON/private keys, Cloudflare API tokens,
+  Worker secrets, EMAILJS_PRIVATE_KEY, Gemini API keys, or populated .env files.
+- Patient-identifying or health data: names with contact details, phone/email,
+  age/address, symptoms, diagnoses, prescriptions, record screenshots, CSV
+  exports, Firestore exports, appointment links, or test accounts containing
+  real patient information. Share only redacted/minimized data with authorized
+  people through approved channels.
+- The Firebase Web API key in js/firestore.js is client configuration and is
+  expected to be visible to browser users; it is not an authorization secret.
+  Still restrict it by API/referrer where supported and rely on Firebase Auth
+  plus Firestore Rules for access control. Never confuse it with a private
+  service-account key.
+- Do not paste credentials or patient records into public AI tools, public
+  issue trackers, chat screenshots, or unapproved Gemini prompts. Current
+  local helpers process loaded data in the browser; the optional Gemini
+  endpoint should receive aggregate operational metrics only, not patient
+  records, once a reviewed server-side integration exists.
+
+======================================================================
+13. SIMPLE GUIDE: PRIVATE FILES, FIREBASE, CLOUD STORAGE AND LOCAL AI
+======================================================================
+
+FILES AND DATA TO KEEP PRIVATE
+- Never share or commit .env files, Firebase service-account JSON files,
+  private keys (.pem, .p12, .pfx), OAuth secrets, access tokens, passwords,
+  Cloudflare API tokens, EmailJS private keys, or Gemini API keys.
+- Never share real patient names with contact details, phone numbers, email
+  addresses, symptoms, diagnoses, prescriptions, medical screenshots, or
+  Firestore/CSV exports in public chats, issue trackers, or public AI tools.
+- The current workspace scan found no .env, service-account, private-key, or
+  secret-named files. If any are added later, keep them out of source control.
+- js/firestore.js contains the Firebase web configuration and web API key.
+  This key is meant to be visible in a browser and is not a private key. Do not
+  put service-account credentials or other server secrets in this file.
+- future-updates/email-prescription/cloudflare-worker/wrangler.toml currently
+  has blank EmailJS placeholders. Never put private values in this tracked
+  configuration file; use Cloudflare encrypted secrets if the Worker is ever
+  approved and deployed.
+
+WHAT EACH SERVICE DOES
+- Firebase Authentication signs users in and provides their account identity.
+  The app does not save passwords as plain text.
+- Cloud Firestore is the active database. It stores account profiles, clinic
+  and doctor details, appointments and symptoms, prescriptions and notes,
+  notifications, activity logs, clinic settings, and booking slots.
+- Firebase Storage is a file-storage service. The app has a Storage bucket
+  name in its Firebase configuration, but current code does not upload files
+  or PDFs there.
+- Cloudflare is not an active database or file store in this repository. No
+  active Worker, Pages Function, KV, R2, or D1 binding is configured here.
+  The archived email Worker is on hold. If enabled later, it would read the
+  prescription from Firestore, build email/PDF content in memory, and send it
+  to EmailJS. It does not write patient files to Cloudflare storage. Check
+  provider logs and retention before enabling any patient-data workflow.
+- Cloudflare may host a deployed website, but this source folder cannot prove
+  where the live site is hosted. Hosting a page is different from storing its
+  Firestore records.
+
+WHAT THE LOCAL AI HELPERS ACTUALLY DO
+- These helpers run simple rules in the browser. They do not use a local AI
+  model and do not call Gemini or another AI API. They are useful assistants,
+  not medical decision-makers.
+- Admin appointment insights count total, waiting, in-progress, completed,
+  and cancelled appointments. They calculate completion/cancellation rates,
+  find the busiest recorded weekday and time window, and show each peak's
+  share of the appointment total. The results use appointment data already
+  loaded from Firestore.
+- Doctor symptom notes can be formatted into a readable list. The prescription
+  checklist points out blank diagnosis, strength, dose, frequency, route, or
+  duration fields. It never chooses a medicine or dose.
+- Patient visit preparation creates a general checklist from the patient's
+  entered concerns. The medical-record timeline lists up to five recent
+  record dates, diagnoses, and doctor names from records already loaded in the
+  browser.
+- These helpers do not send their text or medical records to an AI service.
+  Firestore still stores the clinic records as described above. The separate
+  Gemini feature is not local: it needs a trusted server endpoint, which is
+  not present in this workspace.

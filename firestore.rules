@@ -1,0 +1,140 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function userDoc(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)).data;
+    }
+
+    function isAdmin() {
+      return signedIn() && (
+        (request.auth.token.email == 'ayukerclinic@gmail.com' && request.auth.token.email_verified == true) ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          userDoc(request.auth.uid).role == 'admin' &&
+          userDoc(request.auth.uid).isActive != false)
+      );
+    }
+
+    function isDoctor() {
+      return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        userDoc(request.auth.uid).role == 'doctor' &&
+        userDoc(request.auth.uid).roleVerified == true &&
+        userDoc(request.auth.uid).isActive != false;
+    }
+
+    function isReceptionist() {
+      return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        userDoc(request.auth.uid).role == 'receptionist' &&
+        userDoc(request.auth.uid).roleVerified == true &&
+        userDoc(request.auth.uid).isActive != false;
+    }
+
+    function isPatient() {
+      return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        userDoc(request.auth.uid).role == 'patient' &&
+        userDoc(request.auth.uid).isActive != false;
+    }
+
+    function canManageClinic() {
+      return isAdmin() || isReceptionist();
+    }
+
+    function doctorOwnsAppointment(appointmentId, patientUid) {
+      return isDoctor() && appointmentId is string &&
+        exists(/databases/$(database)/documents/appointments/$(appointmentId)) &&
+        get(/databases/$(database)/documents/appointments/$(appointmentId)).data.doctorId == request.auth.uid &&
+        ((patientUid is string && patientUid != '' &&
+          get(/databases/$(database)/documents/appointments/$(appointmentId)).data.patientUid == patientUid) ||
+         (patientUid == '' &&
+          (!('patientUid' in get(/databases/$(database)/documents/appointments/$(appointmentId)).data) ||
+           get(/databases/$(database)/documents/appointments/$(appointmentId)).data.patientUid == '')));
+    }
+
+    match /users/{userId} {
+      allow get: if signedIn() && (request.auth.uid == userId || isAdmin() || isDoctor() || isReceptionist());
+      allow list: if isAdmin();
+      allow create: if isAdmin() || (signedIn() && request.auth.uid == userId &&
+        request.resource.data.role == 'patient');
+      allow update: if isAdmin() || (signedIn() && request.auth.uid == userId &&
+        request.resource.data.role == resource.data.role &&
+        request.resource.data.roleVerified == resource.data.roleVerified &&
+        request.resource.data.isActive == resource.data.isActive);
+      allow delete: if isAdmin();
+    }
+
+    match /appointments/{appointmentId} {
+      allow get, list: if isAdmin() || isReceptionist() ||
+        (isDoctor() && resource.data.doctorId == request.auth.uid) ||
+        (isPatient() && resource.data.patientUid == request.auth.uid);
+      allow create: if isAdmin() || isReceptionist() ||
+        (isPatient() && request.resource.data.patientUid == request.auth.uid &&
+          request.resource.data.createdByUid == request.auth.uid);
+      allow update: if isAdmin() || isReceptionist() ||
+        (isDoctor() && resource.data.doctorId == request.auth.uid) ||
+        (isPatient() && resource.data.patientUid == request.auth.uid &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancelledAt', 'updatedAt']));
+      allow delete: if isAdmin();
+    }
+
+    match /appointment_slots/{slotId} {
+      allow read: if signedIn();
+      allow create: if isAdmin() || isReceptionist() || isDoctor() ||
+        (isPatient() && !exists(/databases/$(database)/documents/appointment_slots/$(slotId)));
+      allow update: if isAdmin() || isReceptionist() || isDoctor();
+      allow delete: if isAdmin() || isReceptionist() || isDoctor() ||
+        (isPatient() && resource.data.appointmentId is string &&
+          exists(/databases/$(database)/documents/appointments/$(resource.data.appointmentId)) &&
+          get(/databases/$(database)/documents/appointments/$(resource.data.appointmentId)).data.patientUid == request.auth.uid);
+    }
+
+    match /doctors_info/{doctorId} {
+      allow read: if true;
+      allow create, update, delete: if isAdmin() ||
+        (signedIn() && request.auth.uid == doctorId && isDoctor());
+    }
+
+    match /medical_records/{recordId} {
+      allow get, list: if isAdmin() || isReceptionist() ||
+        (isDoctor() && resource.data.doctorId == request.auth.uid) ||
+        (isPatient() && resource.data.patientUid == request.auth.uid);
+      allow create: if isAdmin() || isReceptionist() ||
+        (isDoctor() && request.resource.data.doctorId == request.auth.uid &&
+          doctorOwnsAppointment(request.resource.data.appointmentId, request.resource.data.patientUid));
+      allow update: if isAdmin() || isReceptionist() ||
+        (isDoctor() && resource.data.doctorId == request.auth.uid &&
+          request.resource.data.doctorId == request.auth.uid);
+      allow delete: if isAdmin();
+    }
+
+    match /notifications/{notificationId} {
+      allow create: if isAdmin() || isReceptionist() || isDoctor() ||
+        (isPatient() && (
+          request.resource.data.patientUid == request.auth.uid ||
+          request.resource.data.userId == request.auth.uid
+        ));
+      allow get, list, update: if isAdmin() || isReceptionist() ||
+        (signedIn() && (resource.data.userId == request.auth.uid ||
+          resource.data.patientUid == request.auth.uid || resource.data.doctorId == request.auth.uid ||
+          resource.data.targetRole == userDoc(request.auth.uid).role || resource.data.targetRole == 'all'));
+      allow delete: if isAdmin() || isReceptionist() ||
+        (signedIn() && (resource.data.userId == request.auth.uid ||
+          resource.data.patientUid == request.auth.uid || resource.data.doctorId == request.auth.uid));
+    }
+
+    match /activity_logs/{logId} {
+      allow create: if isAdmin() || (signedIn() && request.resource.data.userId == request.auth.uid);
+      allow get, list: if isAdmin() || isReceptionist() ||
+        (signedIn() && resource.data.userId == request.auth.uid);
+      allow update, delete: if isAdmin();
+    }
+
+    match /clinic_settings/{settingId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+  }
+}

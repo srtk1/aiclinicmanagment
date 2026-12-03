@@ -1,0 +1,11 @@
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*service-account*.json
+*firebase-adminsdk*.json
+node_modules/
+.wrangler/
+.DS_Store
+Thumbs.db

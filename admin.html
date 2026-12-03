@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard | Ayuker Clinic</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230f2f26'/><text x='50' y='72' text-anchor='middle' font-family='Georgia' font-size='68' fill='%23e4c27d'>A</text></svg>">
+    <link rel="stylesheet" href="assets/css/main.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="assets/css/portals.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body class="portal-shell portal-admin">
+<div class="app-layout">
+
+    <!-- SIDEBAR -->
+    <aside class="sidebar" id="sidebar">
+        <div class="sidebar-brand">
+            <div class="sidebar-brand-icon" aria-hidden="true">A</div>
+            <div>
+                <div class="sidebar-brand-text">Ayuker Clinic</div>
+                <div class="sidebar-brand-sub">Admin Panel</div>
+            </div>
+        </div>
+
+        <nav class="sidebar-nav">
+            <div class="sidebar-section-title">Main</div>
+            <button class="sidebar-item active" onclick="switchTab('overview')">
+                <span class="icon">📊</span> Overview
+            </button>
+            <button class="sidebar-item" onclick="switchTab('appointments')">
+                <span class="icon">📅</span> Appointments
+                <span class="badge" id="pendingBadge" style="display:none;">0</span>
+            </button>
+            <button class="sidebar-item" onclick="switchTab('patients')">
+                <span class="icon">👥</span> All Patients
+            </button>
+
+            <div class="sidebar-section-title">Management</div>
+            <button class="sidebar-item" onclick="switchTab('users')">
+                <span class="icon">🔑</span> User Management
+            </button>
+            <button class="sidebar-item" onclick="switchTab('doctors')">
+                <span class="icon">🩺</span> Doctors
+            </button>
+            <button class="sidebar-item" onclick="switchTab('walkIn')">
+                <span class="icon">🚶</span> Walk-in Registration
+            </button>
+
+            <div class="sidebar-section-title">Insights</div>
+            <button class="sidebar-item" onclick="switchTab('analytics')">
+                <span class="icon">📈</span> Analytics
+            </button>
+            <button class="sidebar-item" onclick="switchTab('aiInsights')">
+                <span class="icon">🤖</span> AI Insights
+            </button>
+            <button class="sidebar-item" onclick="switchTab('activityLogs')">
+                <span class="icon">📝</span> Activity Logs
+            </button>
+
+            <div class="sidebar-section-title">System</div>
+            <button class="sidebar-item" onclick="switchTab('settings')">
+                <span class="icon">⚙️</span> Clinic Settings
+            </button>
+        </nav>
+
+        <div class="sidebar-footer">
+            <div class="sidebar-user" id="sidebarUser">
+                <div class="sidebar-user-avatar" id="sidebarAvatar">A</div>
+                <div class="sidebar-user-info">
+                    <div class="sidebar-user-name" id="sidebarName">Admin</div>
+                    <div class="sidebar-user-role">Administrator</div>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- MAIN CONTENT -->
+    <div class="main-content">
+        <!-- TOPBAR -->
+        <header class="topbar">
+            <div class="topbar-left">
+                <button class="menu-toggle" onclick="toggleSidebar()">☰</button>
+                <h1 class="topbar-title" id="pageTitle">Dashboard Overview</h1>
+            </div>
+            <div class="topbar-right">
+                <button class="topbar-btn" onclick="toggleDarkMode()" title="Toggle Theme">🌙</button>
+                <button class="topbar-btn" onclick="toggleNotifications()" title="Notifications">
+                    🔔 <span class="notification-dot" id="notifDot" style="display:none;"></span>
+                </button>
+                <a class="btn btn-outline btn-sm portal-shortcut" href="doctor.html" aria-label="View Doctor Portal" title="View Doctor Portal">
+                    <span aria-hidden="true">🩺</span><span class="portal-link-label">Doctor Portal</span>
+                </a>
+                <a class="btn btn-outline btn-sm portal-shortcut" href="patient.html" aria-label="View Patient Portal" title="View Patient Portal">
+                    <span aria-hidden="true">👤</span><span class="portal-link-label">Patient Portal</span>
+                </a>
+                <button class="btn btn-danger btn-sm" onclick="handleLogout()">Logout</button>
+            </div>
+        </header>
+
+        <!-- CONTENT AREA -->
+        <div class="content-area">
+
+            <!-- TAB: OVERVIEW -->
+            <div id="tab-overview" class="tab-content active">
+                <!-- Stat Cards -->
+                <div class="stat-cards" id="statCards">
+                    <div class="stat-card animate-in">
+                        <div class="stat-card-icon blue">👥</div>
+                        <div class="stat-card-info">
+                            <div class="stat-card-label">Total Patients</div>
+                            <div class="stat-card-value" id="statTotalPatients">—</div>
+                        </div>
+                    </div>
+                    <div class="stat-card animate-in">
+                        <div class="stat-card-icon green">📅</div>
+                        <div class="stat-card-info">
+                            <div class="stat-card-label">Today's Appointments</div>
+                            <div class="stat-card-value" id="statTodayAppts">—</div>
+                        </div>
+                    </div>
+                    <div class="stat-card animate-in">
+                        <div class="stat-card-icon amber">⏳</div>
+                        <div class="stat-card-info">
+                            <div class="stat-card-label">Waiting</div>
+                            <div class="stat-card-value" id="statWaiting">—</div>
+                        </div>
+                    </div>
+                    <div class="stat-card animate-in">
+                        <div class="stat-card-icon rose">🩺</div>
+                        <div class="stat-card-info">
+                            <div class="stat-card-label">Active Doctors</div>
+                            <div class="stat-card-value" id="statDoctors">—</div>
+                        </div>
+                    </div>
+                    <div class="stat-card animate-in">
+                        <div class="stat-card-icon violet">✅</div>
+                        <div class="stat-card-info">
+                            <div class="stat-card-label">Completed Today</div>
+                            <div class="stat-card-value" id="statCompleted">—</div>
+                        </div>
+                    </div>
+                    <div class="stat-card animate-in">
+                        <div class="stat-card-icon cyan">🟢</div>
+                        <div class="stat-card-info">
+                            <div class="stat-card-label">Online Staff</div>
+                            <div class="stat-card-value" id="statOnline">—</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Recent Appointments -->
+                <div class="card" style="margin-top:24px;">
+                    <div class="card-header">
+                        <h3 class="card-title">Recent Appointments</h3>
+                        <button class="btn btn-outline btn-sm" onclick="switchTab('appointments')">View All</button>
+                    </div>
+                    <div class="card-body" style="padding:0;">
+                        <div class="table-wrapper">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Patient</th>
+                                        <th>Doctor</th>
+                                        <th>Date</th>
+                                        <th>Time</th>
+                                        <th>Type</th>
+                                        <th>Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="recentAppointmentsBody">
+                                    <tr><td colspan="6" class="empty-state" style="padding:40px;"><span class="empty-state-icon">📅</span><span class="empty-state-text">Loading appointments...</span></td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB: APPOINTMENTS -->
+            <div id="tab-appointments" class="tab-content">
+                <div class="filter-bar">
+                    <div class="search-box">
+                        <span class="search-icon">🔍</span>
+                        <input type="text" id="apptSearch" placeholder="Search appointments..." oninput="filterAppointments()">
+                    </div>
+                    <select class="filter-select" id="apptStatusFilter" onchange="filterAppointments()">
+                        <option value="">All Status</option>
+                        <option value="pending">Pending</option>
+                        <option value="waiting">Waiting</option>
+                        <option value="in-consultation">In Consultation</option>
+                        <option value="completed">Completed</option>
+                        <option value="cancelled">Cancelled</option>
+                    </select>
+                    <select class="filter-select" id="apptTypeFilter" onchange="filterAppointments()">
+                        <option value="">All Types</option>
+                        <option value="walk-in">Walk-in</option>
+                        <option value="online">Online</option>
+                        <option value="follow-up">Follow-up</option>
+                        <option value="emergency">Emergency</option>
+                    </select>
+                    <button class="btn btn-outline btn-sm" onclick="exportCSV('appointments')">📥 Export CSV</button>
+                </div>
+
+                <div class="card">
+                    <div class="card-body" style="padding:0;">
+                        <div class="table-wrapper">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th onclick="sortTable('patientName')">Patient ↕</th>
+                                        <th onclick="sortTable('doctorName')">Doctor ↕</th>
+                                        <th onclick="sortTable('date')">Date ↕</th>
+                                        <th>Time</th>
+                                        <th>Type</th>
+                                        <th>Status</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="allAppointmentsBody">
+                                    <tr><td colspan="7" class="empty-state" style="padding:40px;"><span class="empty-state-text">Loading...</span></td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB: PATIENTS -->
+            <div id="tab-patients" class="tab-content">
+                <div class="filter-bar" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+                    <div class="search-box">
+                        <span class="search-icon">🔍</span>
+                        <input type="text" id="patientSearch" placeholder="Search patients by name or phone..." oninput="searchPatients()">
+                    </div>
+                    <button class="btn btn-primary btn-sm" onclick="openAddPatientModal()">+ Add Patient</button>
+                </div>
+                <div class="card">
+                    <div class="card-body" style="padding:0;">
+                        <div class="table-wrapper">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Name</th>
+                                        <th>Email</th>
+                                        <th>Phone</th>
+                                        <th>Status</th>
+                                        <th>Joined</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="patientsBody">
+                                    <tr><td colspan="6" class="empty-state" style="padding:40px;"><span class="empty-state-text">Loading...</span></td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB: USER MANAGEMENT -->
+            <div id="tab-users" class="tab-content">
+                <div class="filter-bar" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+                    <div style="display:flex;gap:12px;align-items:center;flex:1;max-width:500px;">
+                        <div class="search-box" style="flex:1;">
+                            <span class="search-icon">🔍</span>
+                            <input type="text" id="userSearch" placeholder="Search users..." oninput="searchUsers()">
+                        </div>
+                        <select class="filter-select" id="userRoleFilter" onchange="searchUsers()">
+                            <option value="">All Roles</option>
+                            <option value="admin">Admin</option>
+                            <option value="doctor">Doctor</option>
+                            <option value="receptionist">Receptionist</option>
+                            <option value="patient">Patient</option>
+                        </select>
+                    </div>
+                    <button class="btn btn-primary btn-sm" onclick="openModal('addUserModal')">+ Create User Account</button>
+                </div>
+                <div class="card">
+                    <div class="card-body" style="padding:0;">
+                        <div class="table-wrapper">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Name</th>
+                                        <th>Email</th>
+                                        <th>Role</th>
+                                        <th>Active</th>
+                                        <th>Online</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="usersBody">
+                                    <tr><td colspan="6" class="empty-state" style="padding:40px;"><span class="empty-state-text">Loading...</span></td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB: DOCTORS -->
+            <div id="tab-doctors" class="tab-content">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
+                    <h2 style="font-size:20px;font-weight:700;">Doctors Directory</h2>
+                    <button class="btn btn-primary btn-sm" onclick="openModal('addDoctorModal')">+ Add Doctor Info</button>
+                </div>
+                <div id="doctorsGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:20px;">
+                    <div class="empty-state"><span class="empty-state-text">Loading doctors...</span></div>
+                </div>
+            </div>
+
+            <!-- TAB: WALK-IN REGISTRATION -->
+            <div id="tab-walkIn" class="tab-content">
+                <div class="card" style="max-width:700px;">
+                    <div class="card-header">
+                        <h3 class="card-title">🚶 Register Walk-in Patient</h3>
+                    </div>
+                    <div class="card-body">
+                        <form id="walkInForm">
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label class="form-label">Patient Name *</label>
+                                    <input type="text" id="wiName" class="form-input" placeholder="Full name" required>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Age *</label>
+                                    <input type="number" id="wiAge" class="form-input" placeholder="Age" min="0" max="150" required>
+                                </div>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label class="form-label">Phone *</label>
+                                    <input type="tel" id="wiPhone" class="form-input" placeholder="+91 XXXXX XXXXX" required>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Appointment Type</label>
+                                    <select id="wiType" class="form-select">
+                                        <option value="walk-in">Walk-in</option>
+                                        <option value="emergency">Emergency</option>
+                                        <option value="follow-up">Follow-up</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Assign Doctor *</label>
+                                <select id="wiDoctor" class="form-select" required>
+                                    <option value="">Select Doctor</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Symptoms / Reason</label>
+                                <textarea id="wiSymptoms" class="form-textarea" placeholder="Describe symptoms or reason for visit"></textarea>
+                            </div>
+                            <button type="submit" class="btn btn-success" style="width:100%;">Register & Add to Queue</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB: ANALYTICS -->
+            <div id="tab-analytics" class="tab-content">
+                <div class="chart-grid">
+                    <div class="chart-container">
+                        <h3 style="font-size:16px;font-weight:700;margin-bottom:16px;">📈 Appointments This Week</h3>
+                        <canvas id="weeklyChart"></canvas>
+                    </div>
+                    <div class="chart-container">
+                        <h3 style="font-size:16px;font-weight:700;margin-bottom:16px;">📊 Status Breakdown</h3>
+                        <canvas id="statusChart"></canvas>
+                    </div>
+                    <div class="chart-container">
+                        <h3 style="font-size:16px;font-weight:700;margin-bottom:16px;">🏥 Department Load</h3>
+                        <canvas id="deptChart"></canvas>
+                    </div>
+                    <div class="chart-container">
+                        <h3 style="font-size:16px;font-weight:700;margin-bottom:16px;">📅 Appointment Types</h3>
+                        <canvas id="typeChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB: AI INSIGHTS -->
+            <div id="tab-aiInsights" class="tab-content">
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
+                    <div class="ai-card">
+                        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;">
+                            <div class="ai-card-title">🤖 AI Operations Summary <span class="ai-feature-label" id="geminiInsightsBadge" data-source="local">AI ✨ Local analysis</span></div>
+                            <button class="btn btn-outline btn-xs" type="button" onclick="refreshAiInsights()" title="Refresh AI insights" aria-label="Refresh AI insights">↻</button>
+                        </div>
+                        <p style="font-size:14px;color:var(--text-secondary);margin-bottom:16px;">Based on historical appointment patterns</p>
+                        <div id="aiCrowdPrediction">
+                            <div class="skeleton" style="height:120px;"></div>
+                        </div>
+                    </div>
+                    <div class="ai-card">
+                        <div class="ai-card-title">⏰ Operational Recommendations <span class="ai-feature-label" id="aiRecommendationBadge" data-source="local">AI ✨ Local</span></div>
+                        <p style="font-size:14px;color:var(--text-secondary);margin-bottom:16px;">Recommended booking windows</p>
+                        <div id="aiSlotSuggestions">
+                            <div class="skeleton" style="height:120px;"></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="ai-card" style="margin-top:20px;">
+                    <div class="ai-card-title">📊 Weekly Pattern Analysis <span class="ai-feature-label">AI ✨ Local</span></div>
+                    <div id="aiWeeklyPattern">
+                        <div class="skeleton" style="height:160px;"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB: ACTIVITY LOGS -->
+            <div id="tab-activityLogs" class="tab-content">
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">📝 System Activity Logs</h3>
+                        <button class="btn btn-outline btn-sm" onclick="exportCSV('logs')">📥 Export</button>
+                    </div>
+                    <div class="card-body" style="padding:0;">
+                        <div class="table-wrapper">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>User</th>
+                                        <th>Role</th>
+                                        <th>Action</th>
+                                        <th>Timestamp</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="logsBody">
+                                    <tr><td colspan="4" class="empty-state" style="padding:40px;"><span class="empty-state-text">Loading...</span></td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB: SETTINGS -->
+            <div id="tab-settings" class="tab-content">
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:24px;">
+                    <!-- Clinic Details Card -->
+                    <div class="card">
+                        <div class="card-header">
+                            <h3 class="card-title">⚙️ Clinic Configuration</h3>
+                        </div>
+                        <div class="card-body">
+                            <form id="settingsForm">
+                                <div class="form-group">
+                                    <label class="form-label">Clinic Name</label>
+                                    <input type="text" id="setClinicName" class="form-input" placeholder="Ayuker Clinic" required>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Tagline / Subtitle</label>
+                                    <input type="text" id="setClinicTagline" class="form-input" placeholder="AI-Driven Healthcare Management">
+                                </div>
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label class="form-label">Opening Time</label>
+                                        <input type="time" id="setOpenTime" class="form-input" value="09:00">
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label">Closing Time</label>
+                                        <input type="time" id="setCloseTime" class="form-input" value="21:00">
+                                    </div>
+                                </div>
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label class="form-label">Consultation Fee (₹)</label>
+                                        <input type="number" id="setConsultationFee" class="form-input" placeholder="500" value="500">
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label">Slot Duration (Mins)</label>
+                                        <input type="number" id="setSlotDuration" class="form-input" placeholder="30" value="30">
+                                    </div>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Emergency Contact Number</label>
+                                    <input type="tel" id="setEmergencyNum" class="form-input" placeholder="Clinic emergency phone">
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Clinic Physical Address</label>
+                                    <input type="text" id="setAddress" class="form-input" placeholder="Clinic address">
+                                </div>
+                                <button type="submit" class="btn btn-primary" style="width:100%;padding:12px;">💾 Save Clinic Settings</button>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- Firestore collections overview -->
+                    <div class="card">
+                        <div class="card-header">
+                            <h3 class="card-title">🔥 Firestore Collections</h3>
+                            <span class="badge badge-blue">Firebase</span>
+                        </div>
+                        <div class="card-body">
+                            <p style="font-size:13px;color:var(--text-secondary);margin-bottom:16px;">
+                                These collections power the clinic dashboards. Real clinic records are never seeded as sample data.
+                            </p>
+                            <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:24px;">
+                                <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;background:var(--bg-primary);border:1px solid var(--border-color);border-radius:var(--radius-md);">
+                                    <span style="font-weight:600;font-size:13px;">👥 users</span>
+                                    <span class="badge badge-blue">Authentication & Profiles</span>
+                                </div>
+                                <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;background:var(--bg-primary);border:1px solid var(--border-color);border-radius:var(--radius-md);">
+                                    <span style="font-weight:600;font-size:13px;">📅 appointments</span>
+                                    <span class="badge badge-blue">Bookings & Live Queue</span>
+                                </div>
+                                <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;background:var(--bg-primary);border:1px solid var(--border-color);border-radius:var(--radius-md);">
+                                    <span style="font-weight:600;font-size:13px;">🩺 doctors_info</span>
+                                    <span class="badge badge-blue">Specialists & Timings</span>
+                                </div>
+                                <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;background:var(--bg-primary);border:1px solid var(--border-color);border-radius:var(--radius-md);">
+                                    <span style="font-weight:600;font-size:13px;">📋 medical_records</span>
+                                    <span class="badge badge-blue">Prescriptions & Vitals</span>
+                                </div>
+                                <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;background:var(--bg-primary);border:1px solid var(--border-color);border-radius:var(--radius-md);">
+                                    <span style="font-weight:600;font-size:13px;">🔔 notifications</span>
+                                    <span class="badge badge-blue">Real-time Live Alerts</span>
+                                </div>
+                                <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;background:var(--bg-primary);border:1px solid var(--border-color);border-radius:var(--radius-md);">
+                                    <span style="font-weight:600;font-size:13px;">📝 activity_logs</span>
+                                    <span class="badge badge-blue">System Audit Trail</span>
+                                </div>
+                                <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;background:var(--bg-primary);border:1px solid var(--border-color);border-radius:var(--radius-md);">
+                                    <span style="font-weight:600;font-size:13px;">⚙️ clinic_settings</span>
+                                    <span class="badge badge-blue">Clinic Operating Config</span>
+                                </div>
+                            </div>
+
+                            <button type="button" class="btn btn-outline" style="width:100%;padding:10px;" onclick="triggerRepairCollections()">
+                                ⚡ Initialize Clinic Settings
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div><!-- /content-area -->
+    </div><!-- /main-content -->
+</div><!-- /app-layout -->
+
+<!-- MODALS -->
+<!-- Role Change Modal -->
+<div class="modal-overlay" id="roleModal">
+    <div class="modal modal-sm">
+        <div class="modal-header">
+            <h3 class="modal-title">Change User Role</h3>
+            <button class="modal-close" onclick="closeModal('roleModal')">✕</button>
+        </div>
+        <div class="modal-body">
+            <p style="margin-bottom:12px;color:var(--text-secondary);font-size:14px;">Changing role for: <strong id="roleUserName">—</strong></p>
+            <input type="hidden" id="roleTargetUid">
+            <div class="form-group">
+                <label class="form-label">New Role</label>
+                <select id="roleSelect" class="form-select">
+                    <option value="patient">Patient</option>
+                    <option value="doctor">Doctor</option>
+                    <option value="receptionist">Receptionist</option>
+                </select>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-outline" onclick="closeModal('roleModal')">Cancel</button>
+            <button class="btn btn-primary" onclick="confirmRoleChange()">Save Role</button>
+        </div>
+    </div>
+</div>
+
+<!-- Add Doctor Info Modal -->
+<div class="modal-overlay" id="addDoctorModal">
+    <div class="modal">
+        <div class="modal-header">
+            <h3 class="modal-title" id="doctorModalTitle">🩺 Add Doctor Account</h3>
+            <button class="modal-close" onclick="closeModal('addDoctorModal')">✕</button>
+        </div>
+        <div class="modal-body">
+            <form id="addDoctorForm">
+                <input type="hidden" id="docInfoUid">
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label">Doctor Name *</label>
+                        <input type="text" id="docName" class="form-input" placeholder="e.g. Dr. Ayush Sharma" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Specialty / Department *</label>
+                        <input type="text" id="docSpec" class="form-input" placeholder="e.g. Cardiology / General Physician" required>
+                    </div>
+                </div>
+                <div class="form-row" id="doctorCredsRow">
+                    <div class="form-group">
+                        <label class="form-label">Doctor Login Email *</label>
+                        <input type="email" id="docEmail" class="form-input" placeholder="doctor@ayuker.com" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Login Password *</label>
+                        <input type="password" id="docPassword" class="form-input" placeholder="Min 6 characters" minlength="6" required>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label">Phone Number</label>
+                        <input type="tel" id="docPhone" class="form-input" placeholder="Doctor phone">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Consultation Fee (₹)</label>
+                        <input type="number" id="docFee" class="form-input" placeholder="500">
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label">Availability</label>
+                        <input type="text" id="docAvail" class="form-input" placeholder="Mon-Sat, 10AM-6PM">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Clinic Room</label>
+                        <input type="text" id="docRoom" class="form-input" placeholder="Room 101">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Bio / Profile Notes</label>
+                    <textarea id="docBio" class="form-textarea" placeholder="Short bio about the doctor..."></textarea>
+                </div>
+            </form>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-outline" onclick="closeModal('addDoctorModal')">Cancel</button>
+            <button class="btn btn-primary" onclick="saveDoctorInfo()">Save Doctor Account</button>
+        </div>
+    </div>
+</div>
+
+<!-- Create User Account Modal -->
+<div class="modal-overlay" id="addUserModal">
+    <div class="modal">
+        <div class="modal-header">
+            <h3 class="modal-title" id="userModalTitle">👤 Create User Account</h3>
+            <button class="modal-close" onclick="closeModal('addUserModal')">✕</button>
+        </div>
+        <div class="modal-body">
+            <form id="addUserForm">
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label">Full Name *</label>
+                        <input type="text" id="newUserName" class="form-input" placeholder="Enter full name" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Role *</label>
+                        <select id="newUserRole" class="form-select" required>
+                            <option value="patient" selected>Patient</option>
+                            <option value="doctor">Doctor</option>
+                            <option value="receptionist">Receptionist</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label">Email Address *</label>
+                        <input type="email" id="newUserEmail" class="form-input" placeholder="user@ayuker.com" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Login Password *</label>
+                        <input type="password" id="newUserPassword" class="form-input" placeholder="Min 6 characters" minlength="6" required>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label">Phone Number</label>
+                        <input type="tel" id="newUserPhone" class="form-input" placeholder="+91 XXXXX XXXXX">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Age</label>
+                        <input type="number" id="newUserAge" class="form-input" placeholder="e.g. 28">
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label">Gender</label>
+                        <select id="newUserGender" class="form-select">
+                            <option value="">Select Gender</option>
+                            <option value="Male">Male</option>
+                            <option value="Female">Female</option>
+                            <option value="Other">Other</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Blood Group</label>
+                        <select id="newUserBlood" class="form-select">
+                            <option value="">Select Blood Group</option>
+                            <option value="A+">A+</option>
+                            <option value="A-">A-</option>
+                            <option value="B+">B+</option>
+                            <option value="B-">B-</option>
+                            <option value="O+">O+</option>
+                            <option value="O-">O-</option>
+                            <option value="AB+">AB+</option>
+                            <option value="AB-">AB-</option>
+                        </select>
+                    </div>
+                </div>
+            </form>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-outline" onclick="closeModal('addUserModal')">Cancel</button>
+            <button class="btn btn-primary" onclick="submitCreateUser()">Create Account</button>
+        </div>
+    </div>
+</div>
+
+<!-- Patient History Modal -->
+<div class="modal-overlay" id="patientHistoryModal">
+    <div class="modal modal-lg">
+        <div class="modal-header">
+            <h3 class="modal-title">Patient Medical History</h3>
+            <button class="modal-close" onclick="closeModal('patientHistoryModal')">✕</button>
+        </div>
+        <div class="modal-body" id="patientHistoryContent">
+            <div class="skeleton" style="height:200px;"></div>
+        </div>
+    </div>
+</div>
+
+<!-- NOTIFICATIONS PANEL -->
+<div class="notif-panel" id="notifPanel">
+    <div class="notif-panel-header">
+        <h3 style="font-size:16px;font-weight:700;">🔔 Notifications</h3>
+        <div style="display:flex;align-items:center;gap:8px;">
+            <button class="btn btn-ghost btn-xs" onclick="markAllNotificationsAsRead()" style="font-size:11px;">Mark all read</button>
+            <button class="modal-close" onclick="toggleNotifications()">✕</button>
+        </div>
+    </div>
+    <div class="notif-list" id="notifList">
+        <div class="empty-state" style="padding:40px;"><span class="empty-state-text">No notifications</span></div>
+    </div>
+</div>
+
+<!-- TOAST & LOADER -->
+<div id="toastContainer" class="toast-container"></div>
+<div id="globalLoader" class="loader-overlay">
+    <div class="loader-spinner"></div>
+    <div class="loader-text">Loading...</div>
+</div>
+
+<!-- Firebase Compat SDK -->
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+
+<!-- App Scripts -->
+<script src="js/firestore.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/dashboard.js"></script>
+</body>
+</html>

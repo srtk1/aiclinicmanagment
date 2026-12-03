@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Patient Dashboard | Ayuker Clinic</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230f2f26'/><text x='50' y='72' text-anchor='middle' font-family='Georgia' font-size='68' fill='%23e4c27d'>A</text></svg>">
+    <link rel="stylesheet" href="assets/css/main.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="assets/css/portals.css">
+</head>
+<body class="portal-shell portal-patient">
+<div class="app-layout">
+
+    <!-- SIDEBAR -->
+    <aside class="sidebar" id="sidebar">
+        <div class="sidebar-brand">
+            <div class="sidebar-brand-icon" aria-hidden="true">A</div>
+            <div>
+                <div class="sidebar-brand-text">Ayuker Clinic</div>
+                <div class="sidebar-brand-sub">Patient Portal</div>
+            </div>
+        </div>
+
+        <nav class="sidebar-nav">
+            <div class="sidebar-section-title">Dashboard</div>
+            <button class="sidebar-item active" onclick="switchTab('overview')">
+                <span class="icon">🏠</span> Home
+            </button>
+
+            <div class="sidebar-section-title">Appointments</div>
+            <button class="sidebar-item" onclick="switchTab('myAppointments')">
+                <span class="icon">📅</span> My Appointments
+            </button>
+            <button class="sidebar-item" onclick="switchTab('bookAppointment')">
+                <span class="icon">➕</span> Book Appointment
+            </button>
+
+            <div class="sidebar-section-title">Health</div>
+            <button class="sidebar-item" onclick="switchTab('myRecords')">
+                <span class="icon">📋</span> Medical Records
+            </button>
+
+            <div class="sidebar-section-title">Account</div>
+            <button class="sidebar-item" onclick="switchTab('profile')">
+                <span class="icon">👤</span> My Profile
+            </button>
+        </nav>
+
+        <div class="sidebar-footer">
+            <div class="sidebar-user">
+                <div class="sidebar-user-avatar" id="sidebarAvatar">P</div>
+                <div class="sidebar-user-info">
+                    <div class="sidebar-user-name" id="sidebarName">Patient</div>
+                    <div class="sidebar-user-role" id="sidebarRole">Patient</div>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- MAIN CONTENT -->
+    <div class="main-content">
+        <header class="topbar">
+            <div class="topbar-left">
+                <button class="menu-toggle" onclick="toggleSidebar()">☰</button>
+                <h1 class="topbar-title" id="pageTitle">Welcome</h1>
+            </div>
+            <div class="topbar-right">
+                <button class="topbar-btn" onclick="toggleDarkMode()">🌙</button>
+                <button class="topbar-btn" onclick="toggleNotifications()">
+                    🔔 <span class="notification-dot" id="notifDot" style="display:none;"></span>
+                </button>
+                <button class="btn btn-danger btn-sm" onclick="handleLogout()">Logout</button>
+            </div>
+        </header>
+        <div class="admin-view-banner" id="adminViewBanner" hidden>
+            <div><strong>Viewing as Patient</strong><span>Choose a patient record to review or manage. Actions remain attributed to your admin account.</span></div>
+            <label class="admin-patient-picker" for="adminPatientSelect">Patient record
+                <select id="adminPatientSelect" class="form-select">
+                    <option value="">My admin profile</option>
+                </select>
+            </label>
+            <a class="btn btn-outline btn-sm" href="admin.html">← Back to Admin</a>
+        </div>
+
+        <div class="content-area">
+
+            <!-- TAB: OVERVIEW -->
+            <div id="tab-overview" class="tab-content active">
+                <!-- Welcome Banner -->
+                <div class="ai-card" style="margin-bottom:24px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;">
+                        <div>
+                            <h2 style="font-size:22px;font-weight:800;color:var(--text-primary);margin-bottom:4px;">
+                                Welcome back, <span id="welcomeName">Patient</span>! 👋
+                            </h2>
+                            <p style="color:var(--text-secondary);font-size:14px;">Manage your appointments and health records in one place.</p>
+                        </div>
+                        <button class="btn btn-primary" onclick="switchTab('bookAppointment')">📅 Book Appointment</button>
+                    </div>
+                </div>
+
+                <div class="stat-cards">
+                    <div class="stat-card animate-in">
+                        <div class="stat-card-icon blue">📅</div>
+                        <div class="stat-card-info">
+                            <div class="stat-card-label">Total Appointments</div>
+                            <div class="stat-card-value" id="statMyTotal">—</div>
+                        </div>
+                    </div>
+                    <div class="stat-card animate-in">
+                        <div class="stat-card-icon amber">⏳</div>
+                        <div class="stat-card-info">
+                            <div class="stat-card-label">Upcoming</div>
+                            <div class="stat-card-value" id="statMyUpcoming">—</div>
+                        </div>
+                    </div>
+                    <div class="stat-card animate-in">
+                        <div class="stat-card-icon green">✅</div>
+                        <div class="stat-card-info">
+                            <div class="stat-card-label">Completed</div>
+                            <div class="stat-card-value" id="statMyCompleted">—</div>
+                        </div>
+                    </div>
+                    <div class="stat-card animate-in">
+                        <div class="stat-card-icon violet">📋</div>
+                        <div class="stat-card-info">
+                            <div class="stat-card-label">Medical Records</div>
+                            <div class="stat-card-value" id="statMyRecords">—</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Upcoming Appointments -->
+                <div class="card" style="margin-top:24px;">
+                    <div class="card-header">
+                        <h3 class="card-title">📅 Upcoming Appointments</h3>
+                        <button class="btn btn-outline btn-sm" onclick="switchTab('myAppointments')">View All</button>
+                    </div>
+                    <div class="card-body">
+                        <div id="upcomingList">
+                            <div class="empty-state" style="padding:30px;">
+                                <span class="empty-state-icon">📅</span>
+                                <span class="empty-state-text">Loading appointments...</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB: MY APPOINTMENTS -->
+            <div id="tab-myAppointments" class="tab-content">
+                <div class="filter-bar">
+                    <div class="search-box">
+                        <span class="search-icon">🔍</span>
+                        <input type="text" id="patApptSearch" placeholder="Search appointments..." oninput="filterMyAppointments()">
+                    </div>
+                    <select class="filter-select" id="patApptStatus" onchange="filterMyAppointments()">
+                        <option value="">All Status</option>
+                        <option value="pending">Pending</option>
+                        <option value="waiting">Waiting</option>
+                        <option value="in-consultation">In Consultation</option>
+                        <option value="completed">Completed</option>
+                        <option value="cancelled">Cancelled</option>
+                    </select>
+                </div>
+                <div class="card">
+                    <div class="card-body" style="padding:0;">
+                        <div class="table-wrapper">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Doctor</th>
+                                        <th>Date</th>
+                                        <th>Time</th>
+                                        <th>Type</th>
+                                        <th>Status</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="myAppointmentsBody">
+                                    <tr><td colspan="6" class="empty-state" style="padding:40px;"><span class="empty-state-text">Loading...</span></td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB: BOOK APPOINTMENT -->
+            <div id="tab-bookAppointment" class="tab-content">
+                <h2 style="font-size:20px;font-weight:700;margin-bottom:20px;">📅 Book an Appointment</h2>
+
+                <!-- Doctors List -->
+                <div id="doctorsList" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:20px;">
+                    <div class="empty-state" style="padding:40px;">
+                        <span class="empty-state-icon">🩺</span>
+                        <span class="empty-state-text">Loading available doctors...</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB: MEDICAL RECORDS -->
+            <div id="tab-myRecords" class="tab-content">
+                <div class="records-heading">
+                    <h2 style="font-size:20px;font-weight:700;margin:0;">📋 My Medical Records</h2>
+                    <button class="btn btn-outline btn-sm ai-helper-button" type="button" onclick="summarizePatientRecordsLocally()">AI ✨ Summarize timeline</button>
+                </div>
+                <div id="localRecordSummary" class="ai-helper-output" role="status" hidden></div>
+                <div id="myRecordsList">
+                    <div class="empty-state" style="padding:60px;">
+                        <span class="empty-state-icon">📋</span>
+                        <span class="empty-state-title">No records yet</span>
+                        <span class="empty-state-text">Your medical records will appear here after consultations</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB: PROFILE -->
+            <div id="tab-profile" class="tab-content">
+                <div class="card" style="max-width:600px;">
+                    <div class="card-header">
+                        <h3 class="card-title">👤 My Profile</h3>
+                    </div>
+                    <div class="card-body">
+                        <div style="display:flex;align-items:center;gap:20px;margin-bottom:24px;padding:20px;background:var(--bg-input);border-radius:var(--radius-lg);">
+                            <div id="profileAvatar" style="width:64px;height:64px;border-radius:var(--radius-full);background:var(--primary-gradient);display:flex;align-items:center;justify-content:center;font-size:28px;color:white;font-weight:700;flex-shrink:0;overflow:hidden;">P</div>
+                            <div>
+                                <div style="font-size:18px;font-weight:700;" id="profileDisplayName">—</div>
+                                <div style="font-size:14px;color:var(--text-muted);" id="profileEmail">—</div>
+                            </div>
+                        </div>
+
+                        <form id="profileForm">
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label class="form-label">Full Name</label>
+                                    <input type="text" id="profName" class="form-input" placeholder="Your name">
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Phone</label>
+                                    <input type="tel" id="profPhone" class="form-input" placeholder="+91 XXXXX XXXXX">
+                                </div>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label class="form-label">Age</label>
+                                    <input type="number" id="profAge" class="form-input" placeholder="Age">
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Blood Group</label>
+                                    <select id="profBlood" class="form-select">
+                                        <option value="">Select</option>
+                                        <option value="A+">A+</option>
+                                        <option value="A-">A-</option>
+                                        <option value="B+">B+</option>
+                                        <option value="B-">B-</option>
+                                        <option value="O+">O+</option>
+                                        <option value="O-">O-</option>
+                                        <option value="AB+">AB+</option>
+                                        <option value="AB-">AB-</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Address</label>
+                                <textarea id="profAddress" class="form-textarea" placeholder="Your address" style="min-height:60px;"></textarea>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Notes (Allergies, conditions, etc.)</label>
+                                <textarea id="profNote" class="form-textarea" placeholder="Any medical conditions, allergies..." style="min-height:60px;"></textarea>
+                            </div>
+                            <button type="submit" class="btn btn-primary" style="width:100%;">💾 Update Profile</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+<!-- MODALS -->
+<!-- Book Appointment Modal -->
+<div class="modal-overlay" id="bookModal">
+    <div class="modal">
+        <div class="modal-header">
+            <h3 class="modal-title">📅 Book Appointment</h3>
+            <button class="modal-close" onclick="closeModal('bookModal')">✕</button>
+        </div>
+        <div class="modal-body">
+            <div style="padding:16px;background:var(--bg-input);border-radius:var(--radius-md);margin-bottom:20px;">
+                <div style="font-weight:700;" id="bookDoctorName">—</div>
+                <div style="font-size:13px;color:var(--primary);" id="bookDoctorDept">—</div>
+                <div style="font-size:13px;color:var(--text-muted);margin-top:4px;" id="bookDoctorFee">—</div>
+            </div>
+            <form id="bookForm">
+                <input type="hidden" id="bookDoctorId">
+                <input type="hidden" id="bookDoctorNameHidden">
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label">Preferred Date *</label>
+                        <input type="date" id="bookDate" class="form-input" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Preferred Time *</label>
+                        <input type="time" id="bookTime" class="form-input" required>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Symptoms / Reason for Visit</label>
+                    <textarea id="bookSymptoms" class="form-textarea" placeholder="Describe your symptoms or reason..."></textarea>
+                    <button class="btn btn-outline btn-xs ai-helper-button" type="button" onclick="preparePatientVisit()">AI ✨ Prepare for visit</button>
+                    <div id="visitPrepOutput" class="ai-helper-output" role="status" hidden></div>
+                </div>
+            </form>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-outline" onclick="closeModal('bookModal')">Cancel</button>
+            <button class="btn btn-primary" type="submit" form="bookForm">✅ Confirm Booking</button>
+        </div>
+    </div>
+</div>
+
+<!-- View Record Modal -->
+<div class="modal-overlay" id="viewRecordModal">
+    <div class="modal modal-lg">
+        <div class="modal-header">
+            <h3 class="modal-title">📋 Medical Record</h3>
+            <button class="modal-close" onclick="closeModal('viewRecordModal')">✕</button>
+        </div>
+        <div class="modal-body" id="viewRecordContent">
+            <div class="skeleton" style="height:200px;"></div>
+        </div>
+    </div>
+</div>
+
+<!-- NOTIFICATIONS PANEL -->
+<div class="notif-panel" id="notifPanel">
+    <div class="notif-panel-header">
+        <h3 style="font-size:16px;font-weight:700;">🔔 Notifications</h3>
+        <div style="display:flex;align-items:center;gap:8px;">
+            <button class="btn btn-ghost btn-xs" onclick="markAllNotificationsAsRead()" style="font-size:11px;">Mark all read</button>
+            <button class="modal-close" onclick="toggleNotifications()">✕</button>
+        </div>
+    </div>
+    <div class="notif-list" id="notifList">
+        <div class="empty-state" style="padding:40px;"><span class="empty-state-text">No notifications</span></div>
+    </div>
+</div>
+
+<!-- TOAST & LOADER -->
+<div id="toastContainer" class="toast-container"></div>
+<div id="globalLoader" class="loader-overlay">
+    <div class="loader-spinner"></div>
+    <div class="loader-text">Loading...</div>
+</div>
+
+<!-- Firebase Compat SDK -->
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+
+<!-- App Scripts -->
+<script src="js/firestore.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/dashboard.js"></script>
+</body>
+</html>

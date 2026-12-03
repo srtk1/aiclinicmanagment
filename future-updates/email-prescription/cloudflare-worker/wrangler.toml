@@ -1,0 +1,11 @@
+name = "ayuker-prescription-mail"
+main = "src/index.js"
+compatibility_date = "2026-10-08"
+
+[vars]
+FIREBASE_PROJECT_ID = "ayuclinic"
+ALLOWED_ORIGINS = "http://localhost:8091,http://127.0.0.1:8091"
+EMAILJS_SERVICE_ID = ""
+EMAILJS_TEMPLATE_ID = ""
+EMAILJS_PUBLIC_KEY = ""
+EMAILJS_ATTACH_PDF = "false"

@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Doctor Dashboard | Ayuker Clinic</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230f2f26'/><text x='50' y='72' text-anchor='middle' font-family='Georgia' font-size='68' fill='%23e4c27d'>A</text></svg>">
+    <link rel="stylesheet" href="assets/css/main.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="assets/css/portals.css">
+</head>
+<body class="portal-shell portal-doctor">
+<div class="app-layout">
+
+    <!-- SIDEBAR -->
+    <aside class="sidebar" id="sidebar">
+        <div class="sidebar-brand">
+            <div class="sidebar-brand-icon" aria-hidden="true">A</div>
+            <div>
+                <div class="sidebar-brand-text">Ayuker Clinic</div>
+                <div class="sidebar-brand-sub" id="roleBadge">Doctor</div>
+            </div>
+        </div>
+
+        <nav class="sidebar-nav">
+            <div class="sidebar-section-title">Dashboard</div>
+            <button class="sidebar-item active" onclick="switchTab('overview')">
+                <span class="icon">📊</span> Overview
+            </button>
+
+            <div class="sidebar-section-title">Queue & Appointments</div>
+            <button class="sidebar-item" onclick="switchTab('liveQueue')">
+                <span class="icon">⚡</span> Live Queue
+                <span class="badge" id="queueBadge" style="display:none;">0</span>
+            </button>
+            <button class="sidebar-item" onclick="switchTab('myAppointments')">
+                <span class="icon">📅</span> My Appointments
+            </button>
+
+            <!-- Receptionist-only items -->
+            <div data-role="receptionist,admin" class="sidebar-section-title">Reception</div>
+            <button data-role="receptionist,admin" class="sidebar-item" onclick="switchTab('walkIn')">
+                <span class="icon">🚶</span> Walk-in Registration
+            </button>
+            <button data-role="receptionist,admin" class="sidebar-item" onclick="switchTab('allAppointments')">
+                <span class="icon">📋</span> All Appointments
+            </button>
+
+            <div class="sidebar-section-title">Medical</div>
+            <button class="sidebar-item" onclick="switchTab('prescriptions')">
+                <span class="icon">💊</span> Prescriptions
+            </button>
+        </nav>
+
+        <div class="sidebar-footer">
+            <div class="sidebar-user">
+                <div class="sidebar-user-avatar" id="sidebarAvatar">D</div>
+                <div class="sidebar-user-info">
+                    <div class="sidebar-user-name" id="sidebarName">Doctor</div>
+                    <div class="sidebar-user-role" id="sidebarRole">Doctor</div>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- MAIN CONTENT -->
+    <div class="main-content">
+        <header class="topbar">
+            <div class="topbar-left">
+                <button class="menu-toggle" onclick="toggleSidebar()">☰</button>
+                <h1 class="topbar-title" id="pageTitle">Dashboard</h1>
+            </div>
+            <div class="topbar-right">
+                <button class="topbar-btn" onclick="toggleDarkMode()">🌙</button>
+                <button class="topbar-btn" onclick="toggleNotifications()">
+                    🔔 <span class="notification-dot" id="notifDot" style="display:none;"></span>
+                </button>
+                <button class="btn btn-danger btn-sm" onclick="handleLogout()">Logout</button>
+            </div>
+        </header>
+        <div class="admin-view-banner" id="adminViewBanner" hidden>
+            <div><strong>Viewing as Doctor</strong><span>Signed in as administrator. Actions remain attributed to your admin account.</span></div>
+            <a class="btn btn-outline btn-sm" href="admin.html">← Back to Admin</a>
+        </div>
+
+        <div class="content-area">
+
+            <!-- TAB: OVERVIEW -->
+            <div id="tab-overview" class="tab-content active">
+                <div class="stat-cards">
+                    <div class="stat-card animate-in">
+                        <div class="stat-card-icon amber">⏳</div>
+                        <div class="stat-card-info">
+                            <div class="stat-card-label">Waiting Patients</div>
+                            <div class="stat-card-value" id="statWaiting">—</div>
+                        </div>
+                    </div>
+                    <div class="stat-card animate-in">
+                        <div class="stat-card-icon blue">🔄</div>
+                        <div class="stat-card-info">
+                            <div class="stat-card-label">In Progress</div>
+                            <div class="stat-card-value" id="statInProgress">—</div>
+                        </div>
+                    </div>
+                    <div class="stat-card animate-in">
+                        <div class="stat-card-icon green">✅</div>
+                        <div class="stat-card-info">
+                            <div class="stat-card-label">Completed Today</div>
+                            <div class="stat-card-value" id="statCompleted">—</div>
+                        </div>
+                    </div>
+                    <div class="stat-card animate-in">
+                        <div class="stat-card-icon violet">📅</div>
+                        <div class="stat-card-info">
+                            <div class="stat-card-label">Total Today</div>
+                            <div class="stat-card-value" id="statTotalToday">—</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Quick Queue -->
+                <div class="card" style="margin-top:24px;">
+                    <div class="card-header">
+                        <h3 class="card-title">⚡ Current Queue</h3>
+                        <button class="btn btn-outline btn-sm" onclick="switchTab('liveQueue')">View Full Queue</button>
+                    </div>
+                    <div class="card-body">
+                        <div class="queue-list" id="quickQueueList">
+                            <div class="empty-state" style="padding:30px;">
+                                <span class="empty-state-icon">⏳</span>
+                                <span class="empty-state-text">No patients in queue</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB: LIVE QUEUE -->
+            <div id="tab-liveQueue" class="tab-content">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
+                    <h2 style="font-size:20px;font-weight:700;">⚡ Live Patient Queue</h2>
+                    <span class="badge badge-waiting" id="queueCountBadge">0 waiting</span>
+                </div>
+                <div class="queue-list" id="liveQueueList">
+                    <div class="empty-state" style="padding:60px;">
+                        <span class="empty-state-icon">✨</span>
+                        <span class="empty-state-title">Queue is empty</span>
+                        <span class="empty-state-text">No patients are currently waiting</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB: MY APPOINTMENTS -->
+            <div id="tab-myAppointments" class="tab-content">
+                <div class="filter-bar">
+                    <div class="search-box">
+                        <span class="search-icon">🔍</span>
+                        <input type="text" id="docApptSearch" placeholder="Search patients..." oninput="filterDoctorAppointments()">
+                    </div>
+                    <select class="filter-select" id="docApptStatus" onchange="filterDoctorAppointments()">
+                        <option value="">All Status</option>
+                        <option value="pending">Pending</option>
+                        <option value="waiting">Waiting</option>
+                        <option value="in-consultation">In Consultation</option>
+                        <option value="completed">Completed</option>
+                        <option value="cancelled">Cancelled</option>
+                    </select>
+                    <select class="filter-select" id="doctorPatientFilter" onchange="filterDoctorAppointments()" aria-label="Filter by patient">
+                        <option value="">All Patients</option>
+                    </select>
+                </div>
+                <div class="card">
+                    <div class="card-body" style="padding:0;">
+                        <div class="table-wrapper">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Patient</th>
+                                        <th>Age</th>
+                                        <th>Phone</th>
+                                        <th>Type</th>
+                                        <th>Symptoms</th>
+                                        <th>Status</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="docAppointmentsBody">
+                                    <tr><td colspan="7" class="empty-state" style="padding:40px;"><span class="empty-state-text">Loading...</span></td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB: WALK-IN (Receptionist) -->
+            <div id="tab-walkIn" class="tab-content">
+                <div class="card" style="max-width:700px;">
+                    <div class="card-header">
+                        <h3 class="card-title">🚶 Register Walk-in Patient</h3>
+                    </div>
+                    <div class="card-body">
+                        <form id="walkInForm">
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label class="form-label">Patient Name *</label>
+                                    <input type="text" id="wiName" class="form-input" placeholder="Full name" required>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Age *</label>
+                                    <input type="number" id="wiAge" class="form-input" placeholder="Age" min="0" max="150" required>
+                                </div>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label class="form-label">Phone *</label>
+                                    <input type="tel" id="wiPhone" class="form-input" placeholder="+91 XXXXX XXXXX" required>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Appointment Type</label>
+                                    <select id="wiType" class="form-select">
+                                        <option value="walk-in">Walk-in</option>
+                                        <option value="emergency">Emergency</option>
+                                        <option value="follow-up">Follow-up</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Assign Doctor *</label>
+                                <select id="wiDoctor" class="form-select" required>
+                                    <option value="">Select Doctor</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Symptoms / Reason</label>
+                                <textarea id="wiSymptoms" class="form-textarea" placeholder="Describe symptoms or reason for visit"></textarea>
+                            </div>
+                            <button type="submit" class="btn btn-success" style="width:100%;">Register & Add to Queue</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB: ALL APPOINTMENTS (Receptionist) -->
+            <div id="tab-allAppointments" class="tab-content">
+                <div class="filter-bar">
+                    <div class="search-box">
+                        <span class="search-icon">🔍</span>
+                        <input type="text" id="recApptSearch" placeholder="Search appointments..." oninput="filterAllAppointmentsReception()">
+                    </div>
+                    <select class="filter-select" id="recApptStatus" onchange="filterAllAppointmentsReception()">
+                        <option value="">All Status</option>
+                        <option value="pending">Pending</option>
+                        <option value="waiting">Waiting</option>
+                        <option value="in-consultation">In Consultation</option>
+                        <option value="completed">Completed</option>
+                        <option value="cancelled">Cancelled</option>
+                    </select>
+                </div>
+                <div class="card">
+                    <div class="card-body" style="padding:0;">
+                        <div class="table-wrapper">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Patient</th>
+                                        <th>Doctor</th>
+                                        <th>Date</th>
+                                        <th>Type</th>
+                                        <th>Status</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="recAppointmentsBody">
+                                    <tr><td colspan="6" class="empty-state" style="padding:40px;"><span class="empty-state-text">Loading...</span></td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB: PRESCRIPTIONS -->
+            <div id="tab-prescriptions" class="tab-content">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
+                    <h2 style="font-size:20px;font-weight:700;">💊 Recent Prescriptions</h2>
+                </div>
+                <div id="prescriptionsList">
+                    <div class="empty-state" style="padding:60px;">
+                        <span class="empty-state-icon">💊</span>
+                        <span class="empty-state-title">No prescriptions yet</span>
+                        <span class="empty-state-text">Prescriptions will appear here after you add them during consultations</span>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+<!-- MODALS -->
+<!-- Patient History / Add Prescription Modal -->
+<div class="modal-overlay" id="prescriptionModal">
+    <div class="modal modal-lg">
+        <div class="modal-header">
+            <h3 class="modal-title" id="prescModalTitle">Add Prescription</h3>
+            <button class="modal-close" onclick="closeModal('prescriptionModal')">✕</button>
+        </div>
+        <div class="modal-body">
+            <!-- Patient Info Header -->
+                <div class="prescription-patient-summary">
+                <div>
+                    <div style="font-size:13px;color:var(--text-muted);">Patient</div>
+                    <div style="font-weight:700;" id="prescPatientName">—</div>
+                </div>
+                <div>
+                    <div style="font-size:13px;color:var(--text-muted);">Age</div>
+                    <div style="font-weight:700;" id="prescPatientAge">—</div>
+                </div>
+                <div>
+                    <div style="font-size:13px;color:var(--text-muted);">Symptoms</div>
+                    <div style="font-weight:700;" id="prescPatientSymptoms">—</div>
+                    <button class="btn btn-outline btn-xs ai-helper-button" type="button" onclick="organizePatientSymptoms()">AI ✨ Organize into notes</button>
+                    <div class="ai-helper-status" id="symptomOrganizerStatus" role="status"></div>
+                </div>
+            </div>
+
+            <!-- Past Records -->
+            <div id="pastRecordsSection" class="prescription-history">
+                <h4 style="font-size:15px;font-weight:700;margin-bottom:12px;">📋 Past Records</h4>
+                <div id="pastRecordsList">
+                    <p style="color:var(--text-muted);font-size:14px;">No past records found</p>
+                </div>
+            </div>
+
+            <hr style="border:none;border-top:1px dashed var(--border);margin:20px 0;">
+
+            <!-- New Prescription Form -->
+            <h4 style="font-size:15px;font-weight:700;margin-bottom:12px;">✍️ New Prescription</h4>
+            <form id="prescriptionForm">
+                <input type="hidden" id="prescApptId">
+                <input type="hidden" id="prescPatientId">
+
+                <div class="form-group">
+                    <label class="form-label">Diagnosis</label>
+                    <input type="text" id="prescDiagnosis" class="form-input" placeholder="e.g. Viral Fever, Common Cold" required>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Medicines</label>
+                    <div id="medicinesList">
+                        <div class="medicine-entry">
+                            <label class="rx-field rx-field-name">Medicine
+                                <input type="text" class="form-input med-name" list="commonMedicines" placeholder="Type a medicine name" autocomplete="off" required>
+                            </label>
+                            <label class="rx-field">Strength
+                                <input type="text" class="form-input med-strength" placeholder="e.g. 500 mg">
+                            </label>
+                            <label class="rx-field">Dose
+                                <input type="text" class="form-input med-dosage" placeholder="e.g. 1 tablet">
+                            </label>
+                            <label class="rx-field">Frequency
+                                <input type="text" class="form-input med-frequency" placeholder="e.g. As directed">
+                            </label>
+                            <label class="rx-field">Route
+                                <select class="form-select med-route">
+                                    <option value="">Select route</option>
+                                    <option>Oral</option><option>Topical</option><option>Inhalation</option><option>Ophthalmic</option><option>Other</option>
+                                </select>
+                            </label>
+                            <label class="rx-field">Meal timing
+                                <select class="form-select med-timing">
+                                    <option value="">Not specified</option>
+                                    <option>Before food</option><option>After food</option><option>With food</option><option>At bedtime</option>
+                                </select>
+                            </label>
+                            <label class="rx-field">Duration (days)
+                                <input type="number" class="form-input med-days" placeholder="Days" min="1">
+                            </label>
+                            <label class="rx-field">Quantity
+                                <input type="text" class="form-input med-quantity" placeholder="e.g. 10 tablets">
+                            </label>
+                            <label class="rx-field rx-field-instructions">Instructions
+                                <input type="text" class="form-input med-instructions" placeholder="Additional directions for this medicine">
+                            </label>
+                            <button type="button" class="btn btn-ghost rx-remove-medicine" aria-label="Remove medicine" onclick="this.closest('.medicine-entry').remove()">Remove</button>
+                        </div>
+                    </div>
+                    <datalist id="commonMedicines">
+                        <option value="Paracetamol"></option><option value="Acetaminophen"></option><option value="Ibuprofen"></option><option value="Naproxen"></option><option value="Diclofenac"></option><option value="Aspirin"></option>
+                        <option value="Cetirizine"></option><option value="Levocetirizine"></option><option value="Loratadine"></option><option value="Fexofenadine"></option><option value="Chlorpheniramine"></option>
+                        <option value="Amoxicillin"></option><option value="Amoxicillin + Clavulanic acid"></option><option value="Azithromycin"></option><option value="Cefixime"></option><option value="Cefuroxime"></option><option value="Cephalexin"></option><option value="Doxycycline"></option><option value="Metronidazole"></option><option value="Co-trimoxazole"></option>
+                        <option value="Omeprazole"></option><option value="Pantoprazole"></option><option value="Rabeprazole"></option><option value="Famotidine"></option><option value="Ondansetron"></option><option value="Domperidone"></option>
+                        <option value="ORS"></option><option value="Zinc sulfate"></option><option value="Loperamide"></option><option value="Lactulose"></option><option value="Polyethylene glycol"></option>
+                        <option value="Metformin"></option><option value="Glimepiride"></option><option value="Sitagliptin"></option><option value="Insulin"></option>
+                        <option value="Amlodipine"></option><option value="Losartan"></option><option value="Telmisartan"></option><option value="Enalapril"></option><option value="Atenolol"></option><option value="Metoprolol"></option><option value="Hydrochlorothiazide"></option>
+                        <option value="Atorvastatin"></option><option value="Rosuvastatin"></option>
+                        <option value="Salbutamol"></option><option value="Budesonide"></option><option value="Montelukast"></option><option value="Ipratropium"></option>
+                        <option value="Levothyroxine"></option><option value="Prednisolone"></option><option value="Dexamethasone"></option>
+                        <option value="Iron + Folic acid"></option><option value="Folic acid"></option><option value="Cholecalciferol (Vitamin D3)"></option><option value="Calcium carbonate"></option><option value="Vitamin B complex"></option><option value="Vitamin B12"></option>
+                        <option value="Clotrimazole"></option><option value="Fluconazole"></option><option value="Mupirocin"></option><option value="Povidone-iodine"></option>
+                        <option value="Artificial tears"></option><option value="Chloramphenicol eye drops"></option>
+                        <option value="Lidocaine topical"></option><option value="Hydrocortisone topical"></option><option value="Diclofenac gel"></option>
+                    </datalist>
+                    <p class="rx-safety-note">Name suggestions only. Confirm the medicine, strength, dose, route, and duration for this patient before saving.</p>
+                    <button type="button" class="btn btn-outline btn-sm" onclick="addMedicineRow()">+ Add medicine</button>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Tests Recommended</label>
+                    <input type="text" id="prescTests" class="form-input" placeholder="e.g. CBC, Blood Sugar (comma separated)">
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Notes</label>
+                    <textarea id="prescNotes" class="form-textarea" placeholder="Additional instructions, follow-up dates, diet advice..."></textarea>
+                </div>
+            </form>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-outline" type="button" onclick="reviewPrescriptionCompleteness()">AI ✨ Review completeness</button>
+            <button class="btn btn-outline" onclick="closeModal('prescriptionModal')">Cancel</button>
+            <button class="btn btn-success" onclick="savePrescription()">Save prescription</button>
+        </div>
+        <div id="prescCompletenessOutput" class="ai-helper-output prescription-review-output" role="status" hidden></div>
+    </div>
+</div>
+
+<!-- NOTIFICATIONS PANEL -->
+<div class="notif-panel" id="notifPanel">
+    <div class="notif-panel-header">
+        <h3 style="font-size:16px;font-weight:700;">🔔 Notifications</h3>
+        <div style="display:flex;align-items:center;gap:8px;">
+            <button class="btn btn-ghost btn-xs" onclick="markAllNotificationsAsRead()" style="font-size:11px;">Mark all read</button>
+            <button class="modal-close" onclick="toggleNotifications()">✕</button>
+        </div>
+    </div>
+    <div class="notif-list" id="notifList">
+        <div class="empty-state" style="padding:40px;"><span class="empty-state-text">No notifications</span></div>
+    </div>
+</div>
+
+<!-- TOAST & LOADER -->
+<div id="toastContainer" class="toast-container"></div>
+<div id="globalLoader" class="loader-overlay">
+    <div class="loader-spinner"></div>
+    <div class="loader-text">Loading...</div>
+</div>
+
+<!-- Firebase Compat SDK -->
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+
+<!-- App Scripts -->
+<script src="js/firestore.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/dashboard.js"></script>
+</body>
+</html>
