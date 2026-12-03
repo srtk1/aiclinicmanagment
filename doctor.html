@@ -438,17 +438,20 @@
                     <label class="form-label">Medicines</label>
                     <div id="medicinesList">
                         <div class="medicine-entry">
-                            <label class="rx-field rx-field-name">Medicine
-                                <input type="text" class="form-input med-name" list="commonMedicines" placeholder="Type a medicine name" autocomplete="off" required>
+                            <label class="rx-field rx-field-name">Tablet / Medicine Name (Brand)
+                                <input type="text" class="form-input med-name" list="commonMedicines" placeholder="Type brand or tablet (e.g. Dolo 650)" autocomplete="off" oninput="onMedicineNameInput(this)" required>
+                            </label>
+                            <label class="rx-field rx-field-name">Generic Name / Composition
+                                <input type="text" class="form-input med-generic" placeholder="e.g. Paracetamol 650 mg (auto-filled)">
                             </label>
                             <label class="rx-field">Strength
-                                <input type="text" class="form-input med-strength" placeholder="e.g. 500 mg">
+                                <input type="text" class="form-input med-strength" placeholder="e.g. 650 mg">
                             </label>
                             <label class="rx-field">Dose
                                 <input type="text" class="form-input med-dosage" placeholder="e.g. 1 tablet">
                             </label>
                             <label class="rx-field">Frequency
-                                <input type="text" class="form-input med-frequency" placeholder="e.g. As directed">
+                                <input type="text" class="form-input med-frequency" placeholder="e.g. 1-0-1 / BD">
                             </label>
                             <label class="rx-field">Route
                                 <select class="form-select med-route">
@@ -472,6 +475,7 @@
                                 <input type="text" class="form-input med-instructions" placeholder="Additional directions for this medicine">
                             </label>
                             <button type="button" class="btn btn-ghost rx-remove-medicine" aria-label="Remove medicine" onclick="this.closest('.medicine-entry').remove()">Remove</button>
+                            <div class="med-meta-hint" style="grid-column:1/-1;font-size:11px;color:var(--text-muted);" hidden></div>
                         </div>
                     </div>
                     <datalist id="commonMedicines">
@@ -494,9 +498,15 @@
                     <button type="button" class="btn btn-outline btn-sm" onclick="addMedicineRow()">+ Add medicine</button>
                 </div>
 
-                <div class="form-group">
-                    <label class="form-label">Tests Recommended</label>
-                    <input type="text" id="prescTests" class="form-input" placeholder="e.g. CBC, Blood Sugar (comma separated)">
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label">Tests Recommended</label>
+                        <input type="text" id="prescTests" class="form-input" placeholder="e.g. CBC, Blood Sugar (comma separated)">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Next Follow-up Date</label>
+                        <input type="date" id="prescFollowUp" class="form-input">
+                    </div>
                 </div>
 
                 <div class="form-group">

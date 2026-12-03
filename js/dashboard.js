@@ -19,6 +19,9 @@ let cachedLogs = [];
 let cachedNotifications = [];
 let cachedInvoices = [];
 let clinicSettingsCache = null;
+let cachedIndianTablets = [];
+let indianTabletsByName = new Map();
+let indianTabletsByGeneric = new Map();
 
 let unsubscribeAppointments = null;
 let unsubscribeUsers = null;
@@ -396,6 +399,12 @@ window.initDashboard = function (role, userData) {
     // Subscribe to notifications stream for all roles
     window.subscribeNotifications(role, userUid);
 
+    // Load clinic settings & Indian tablets reference dataset across portals
+    window.db.collection('clinic_settings').doc('main').get().then(doc => {
+        if (doc.exists) clinicSettingsCache = doc.data();
+    }).catch(() => {});
+    loadIndianTabletsDataset();
+
     // Initialize clinic settings without seeding operational records.
     if (role === 'admin') {
         window.ensureCoreCollectionsExist(userUid, userData?.email || sessionStorage.getItem('userEmail'));
@@ -511,6 +520,7 @@ function initAdminDashboard() {
             if (document.getElementById('setOpenTime')) document.getElementById('setOpenTime').value = s.openTime || '09:00';
             if (document.getElementById('setCloseTime')) document.getElementById('setCloseTime').value = s.closeTime || '21:00';
             if (document.getElementById('setEmergencyNum')) document.getElementById('setEmergencyNum').value = s.emergencyPhone || '';
+            if (document.getElementById('setClinicEmail')) document.getElementById('setClinicEmail').value = s.clinicEmail || '';
             if (document.getElementById('setAddress')) document.getElementById('setAddress').value = s.address || '';
             if (document.getElementById('setConsultationFee')) document.getElementById('setConsultationFee').value = s.consultationFee || 500;
             if (document.getElementById('setSlotDuration')) document.getElementById('setSlotDuration').value = s.slotDuration || 30;
@@ -782,6 +792,8 @@ window.saveDoctorInfo = async function () {
     const fee = document.getElementById('docFee')?.value.trim() || '500';
     const avail = document.getElementById('docAvail')?.value.trim() || 'Mon-Sat 10:00 AM - 5:00 PM';
     const room = document.getElementById('docRoom')?.value.trim() || 'Room 101';
+    const qualification = document.getElementById('docQualification')?.value.trim() || 'MBBS';
+    const regNo = document.getElementById('docRegNo')?.value.trim() || '';
     const bio = document.getElementById('docBio')?.value.trim();
 
     if (!name) {
@@ -827,6 +839,8 @@ window.saveDoctorInfo = async function () {
             fee: fee,
             room: room,
             availability: avail,
+            qualification: qualification,
+            regNo: regNo,
             bio: bio || '',
             isActive: true,
             isOnline: false,
@@ -845,6 +859,8 @@ window.saveDoctorInfo = async function () {
             fee: fee,
             availability: avail,
             room: room,
+            qualification: qualification,
+            regNo: regNo,
             bio: bio || '',
             status: 'active',
             roleVerified: true,
@@ -1197,6 +1213,7 @@ function attachAdminForms() {
             const openTime = document.getElementById('setOpenTime')?.value;
             const closeTime = document.getElementById('setCloseTime')?.value;
             const emergencyPhone = document.getElementById('setEmergencyNum')?.value.trim();
+            const clinicEmail = document.getElementById('setClinicEmail')?.value.trim();
             const address = document.getElementById('setAddress')?.value.trim();
             const fee = document.getElementById('setConsultationFee')?.value;
             const slotDuration = document.getElementById('setSlotDuration')?.value;
@@ -1204,16 +1221,26 @@ function attachAdminForms() {
             try {
                 await window.db.collection('clinic_settings').doc('main').set({
                     clinicName: clinicName || 'Ayuker Clinic',
-                    tagline: tagline || 'AI-Driven Healthcare Management',
+                    tagline: tagline || 'Better Health · Brighter Life',
                     openTime: openTime || '09:00',
                     closeTime: closeTime || '21:00',
                     emergencyPhone: emergencyPhone || '',
+                    clinicEmail: clinicEmail || '',
                     address: address || '',
                     consultationFee: Number(fee) || 500,
                     slotDuration: Number(slotDuration) || 30,
                     status: 'active',
                     updatedAt: firebase.firestore.FieldValue.serverTimestamp()
                 }, { merge: true });
+                clinicSettingsCache = {
+                    ...(clinicSettingsCache || {}),
+                    clinicName: clinicName || 'Ayuker Clinic',
+                    tagline: tagline || 'Better Health · Brighter Life',
+                    emergencyPhone: emergencyPhone || '',
+                    clinicEmail: clinicEmail || '',
+                    address: address || '',
+                    consultationFee: Number(fee) || 500
+                };
 
                 await window.createNotification({
                     targetRole: 'admin',
@@ -1540,6 +1567,7 @@ window.reviewPrescriptionCompleteness = async function () {
     const medicines = medicineRows
         .map(row => ({
             name: row.querySelector('.med-name')?.value.trim() || '',
+            generic: row.querySelector('.med-generic')?.value.trim() || '',
             strength: row.querySelector('.med-strength')?.value.trim() || '',
             dosage: row.querySelector('.med-dosage')?.value.trim() || '',
             frequency: row.querySelector('.med-frequency')?.value.trim() || '',
@@ -1946,48 +1974,7 @@ function renderDoctorPrescriptionsList(records) {
         return;
     }
 
-    list.innerHTML = records.map(r => `
-        <article class="prescription-sheet">
-            <header class="prescription-sheet-header">
-                <div>
-                    <span class="prescription-sheet-label">Prescription</span>
-                    <h3 style="font-size:17px;font-weight:800;">${escapeHtml(r.diagnosis || 'Consultation')}</h3>
-                </div>
-                <span class="badge badge-active">${escapeHtml(r.date || 'Date unavailable')}</span>
-            </header>
-            <div class="prescription-sheet-meta">
-                <div><span class="prescription-sheet-label">Patient</span><strong>${escapeHtml(r.patientName || 'Patient')}</strong></div>
-                <div><span class="prescription-sheet-label">Prescribed by</span><strong>Dr. ${escapeHtml(r.doctorName || 'Doctor')}</strong></div>
-                ${r.allergies ? `<div><span class="prescription-sheet-label">Allergies</span><strong>${escapeHtml(r.allergies)}</strong></div>` : ''}
-            </div>
-            ${renderVitalsPills(r.vitals) ? `<div class="prescription-sheet-section"><strong>Vitals</strong>${renderVitalsPills(r.vitals)}</div>` : ''}
-            <div class="prescription-sheet-section">
-                <div class="prescription-actions">
-                    <button class="btn btn-outline btn-xs" type="button" onclick="downloadPrescriptionPdf('${escapeHtml(r.id || '')}')">📄 Download PDF</button>
-                    <button class="btn btn-outline btn-xs" type="button" onclick="sharePrescriptionWhatsApp('${escapeHtml(r.id || '')}')">📲 WhatsApp</button>
-                </div>
-            </div>
-            ${r.medicines && r.medicines.length ? `
-                <div class="prescription-table-wrap">
-                    <table class="prescription-table">
-                        <thead><tr><th>Medicine</th><th>Strength</th><th>Dose</th><th>Frequency / timing</th><th>Duration</th></tr></thead>
-                        <tbody>${r.medicines.map(m => `
-                            <tr>
-                                <td><strong>${escapeHtml(m.name || '')}</strong>${m.route ? `<div>${escapeHtml(m.route)}</div>` : ''}</td>
-                                <td>${escapeHtml(m.strength || '—')}</td>
-                                <td>${escapeHtml(m.dosage || '—')}</td>
-                                <td>${escapeHtml([m.frequency, m.timing].filter(Boolean).join(' · ') || '—')}</td>
-                                <td>${escapeHtml(m.days ? `${m.days} days` : '—')}</td>
-                            </tr>
-                            ${m.instructions || m.quantity ? `<tr><td colspan="5"><span class="prescription-sheet-label">Additional directions</span>${[m.quantity, m.instructions].filter(Boolean).map(escapeHtml).join(' · ')}</td></tr>` : ''}
-                        `).join('')}</tbody>
-                    </table>
-                </div>
-            ` : '<div class="prescription-sheet-section">No medicines recorded.</div>'}
-            ${r.tests ? `<div class="prescription-sheet-section"><strong>Recommended tests:</strong> ${escapeHtml(r.tests)}</div>` : ''}
-            ${r.notes ? `<div class="prescription-sheet-section"><strong>Doctor notes:</strong> ${escapeHtml(r.notes)}</div>` : ''}
-        </article>
-    `).join('');
+    list.innerHTML = records.map(r => renderPrescriptionPadMarkup(r, true)).join('');
 }
 
 window.openPrescriptionModalById = function (apptId) {
@@ -2042,6 +2029,10 @@ window.openPrescriptionModal = async function (apptId, patientName, patientAge, 
     updatePrescAllergyBanner(knownAllergies);
 
     // Clear the composer and start with one editable medicine row.
+    ['prescDiagnosis', 'prescTests', 'prescFollowUp', 'prescNotes'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+    });
     const medList = document.getElementById('medicinesList');
     if (medList) {
         medList.innerHTML = createMedicineEntryMarkup();
@@ -2085,17 +2076,20 @@ window.openPrescriptionModal = async function (apptId, patientName, patientAge, 
 function createMedicineEntryMarkup() {
     return `
         <div class="medicine-entry">
-            <label class="rx-field rx-field-name">Medicine
-                <input type="text" class="form-input med-name" list="commonMedicines" placeholder="Type a medicine name" autocomplete="off" required>
+            <label class="rx-field rx-field-name">Tablet / Medicine Name (Brand)
+                <input type="text" class="form-input med-name" list="commonMedicines" placeholder="Type brand or tablet (e.g. Dolo 650)" autocomplete="off" oninput="onMedicineNameInput(this)" required>
+            </label>
+            <label class="rx-field rx-field-name">Generic Name / Composition
+                <input type="text" class="form-input med-generic" placeholder="e.g. Paracetamol 650 mg (auto-filled)">
             </label>
             <label class="rx-field">Strength
-                <input type="text" class="form-input med-strength" placeholder="e.g. 500 mg">
+                <input type="text" class="form-input med-strength" placeholder="e.g. 650 mg">
             </label>
             <label class="rx-field">Dose
                 <input type="text" class="form-input med-dosage" placeholder="e.g. 1 tablet">
             </label>
             <label class="rx-field">Frequency
-                <input type="text" class="form-input med-frequency" placeholder="e.g. As directed">
+                <input type="text" class="form-input med-frequency" placeholder="e.g. 1-0-1 / BD">
             </label>
             <label class="rx-field">Route
                 <select class="form-select med-route">
@@ -2119,6 +2113,7 @@ function createMedicineEntryMarkup() {
                 <input type="text" class="form-input med-instructions" placeholder="Additional directions for this medicine">
             </label>
             <button type="button" class="btn btn-ghost rx-remove-medicine" aria-label="Remove medicine" onclick="this.closest('.medicine-entry').remove()">Remove</button>
+            <div class="med-meta-hint" style="grid-column:1/-1;font-size:11px;color:var(--text-muted);" hidden></div>
         </div>
     `;
 }
@@ -2138,6 +2133,7 @@ window.savePrescription = async function () {
     const diagnosis = document.getElementById('prescDiagnosis')?.value.trim();
     const allergies = document.getElementById('prescAllergies')?.value.trim() || '';
     const tests = document.getElementById('prescTests')?.value.trim();
+    const followUpDate = document.getElementById('prescFollowUp')?.value || '';
     const notes = document.getElementById('prescNotes')?.value.trim();
     const vitals = {
         bp: document.getElementById('prescVitalBp')?.value.trim() || '',
@@ -2152,6 +2148,7 @@ window.savePrescription = async function () {
     const medicines = [];
     rows.forEach(r => {
         const name = r.querySelector('.med-name')?.value.trim();
+        const generic = r.querySelector('.med-generic')?.value.trim() || lookupTabletInfo(name)?.composition || lookupTabletInfo(name)?.generic || '';
         const strength = r.querySelector('.med-strength')?.value.trim();
         const dosage = r.querySelector('.med-dosage')?.value.trim();
         const frequency = r.querySelector('.med-frequency')?.value.trim();
@@ -2160,7 +2157,7 @@ window.savePrescription = async function () {
         const days = r.querySelector('.med-days')?.value.trim();
         const quantity = r.querySelector('.med-quantity')?.value.trim();
         const instructions = r.querySelector('.med-instructions')?.value.trim();
-        if (name) medicines.push({ name, strength, dosage, frequency, route, timing, days, quantity, instructions });
+        if (name) medicines.push({ name, generic, strength, dosage, frequency, route, timing, days, quantity, instructions });
     });
 
     if (!diagnosis) {
@@ -2179,7 +2176,8 @@ window.savePrescription = async function () {
 
     try {
         const settingsSnapshot = await window.db.collection('clinic_settings').doc('main').get().catch(() => null);
-        const clinicName = settingsSnapshot?.exists ? (settingsSnapshot.data().clinicName || 'Ayuker Clinic') : 'Ayuker Clinic';
+        const settingsData = settingsSnapshot?.exists ? settingsSnapshot.data() : (clinicSettingsCache || {});
+        const clinicName = settingsData.clinicName || 'Ayuker Clinic';
         const prescriptionDate = getLocalDateString();
         const linkedAppt = apptId ? cachedAppointments.find(item => item.id === apptId) : null;
         const effectiveDoctorId = (currentAccountRole === 'admin' && linkedAppt?.doctorId)
@@ -2188,23 +2186,44 @@ window.savePrescription = async function () {
         const effectiveDoctorName = (currentAccountRole === 'admin' && linkedAppt?.doctorName)
             ? linkedAppt.doctorName
             : (currentUserData?.name || 'Doctor');
+        const doctorProfile = cachedDoctors.find(d => d.id === effectiveDoctorId) || {};
+        let patientGender = linkedAppt?.gender || '';
+        const patientAge = linkedAppt?.age || document.getElementById('prescPatientAge')?.textContent.trim() || '';
+        if (!patientGender && patientUid) {
+            try {
+                const pSnap = await window.db.collection('users').doc(patientUid).get();
+                if (pSnap.exists) patientGender = pSnap.data()?.gender || '';
+            } catch (_) { /* ignore */ }
+        }
+        const patientCode = patientUid ? `PT-${patientUid.slice(0, 6).toUpperCase()}` : (apptId ? `WK-${apptId.slice(0, 6).toUpperCase()}` : '');
 
         const batch = window.db.batch();
         const recordRef = window.db.collection('medical_records').doc();
         batch.set(recordRef, {
             appointmentId: apptId || '',
             patientUid,
+            patientCode,
             patientName: patientName,
+            patientAge: patientAge === '—' ? '' : patientAge,
+            patientGender,
             doctorId: effectiveDoctorId,
             doctorName: effectiveDoctorName,
+            doctorSpecialty: doctorProfile.specialty || currentUserData?.specialty || 'General Physician',
+            doctorQualification: doctorProfile.qualification || currentUserData?.qualification || 'MBBS',
+            doctorRegNo: doctorProfile.regNo || currentUserData?.regNo || '',
             createdByUid: auth.currentUser?.uid || '',
             createdByRole: currentAccountRole || currentRole || 'doctor',
             clinicName,
+            clinicTagline: settingsData.tagline || 'Better Health · Brighter Life',
+            clinicAddress: settingsData.address || '',
+            clinicPhone: settingsData.emergencyPhone || '',
+            clinicEmail: settingsData.clinicEmail || '',
             diagnosis: diagnosis,
             allergies: allergies,
             vitals: hasVitals ? vitals : null,
             medicines: medicines,
             tests: tests || '',
+            followUpDate,
             notes: notes || '',
             date: prescriptionDate,
             timestamp: firebase.firestore.FieldValue.serverTimestamp()
@@ -2624,52 +2643,7 @@ function renderPatientRecords(records) {
         return;
     }
 
-    list.innerHTML = records.map(r => `
-        <article class="prescription-sheet" id="prescription-${escapeHtml(r.id || 'record')}">
-            <header class="prescription-sheet-header">
-                <div>
-                    <span class="prescription-sheet-label">${escapeHtml(r.clinicName || 'Ayuker Clinic')} · Digital prescription</span>
-                    <h3 style="font-size:18px;font-weight:800;">${escapeHtml(r.diagnosis || 'General consultation')}</h3>
-                </div>
-                <span class="badge badge-active">${escapeHtml(r.date || 'Date unavailable')}</span>
-            </header>
-            <div class="prescription-sheet-meta">
-                <div><span class="prescription-sheet-label">Patient</span><strong>${escapeHtml(r.patientName || currentUserData?.name || 'Patient')}</strong></div>
-                <div><span class="prescription-sheet-label">Prescribed by</span><strong>Dr. ${escapeHtml(r.doctorName || 'Doctor')}</strong></div>
-                <div><span class="prescription-sheet-label">Record date</span><strong>${escapeHtml(r.date || 'Not recorded')}</strong></div>
-            </div>
-            <div class="prescription-sheet-section">
-                <div class="prescription-actions">
-                    <button class="btn btn-outline btn-sm" type="button" onclick="downloadPrescriptionPdf('${escapeHtml(r.id || 'record')}')">📄 Download PDF</button>
-                    <button class="btn btn-outline btn-sm" type="button" onclick="sharePrescriptionWhatsApp('${escapeHtml(r.id || 'record')}')">📲 WhatsApp</button>
-                    <button class="btn btn-outline btn-sm" type="button" onclick="printPatientPrescription('${escapeHtml(r.id || 'record')}')">🖨️ Print</button>
-                </div>
-                <strong>Diagnosis:</strong> ${escapeHtml(r.diagnosis || 'General consultation')}
-            </div>
-            ${r.allergies ? `<div class="prescription-sheet-section"><strong>Known allergies:</strong> ${escapeHtml(r.allergies)}</div>` : ''}
-            ${renderVitalsPills(r.vitals) ? `<div class="prescription-sheet-section"><strong>Recorded vitals</strong>${renderVitalsPills(r.vitals)}</div>` : ''}
-            <div class="prescription-table-wrap">
-                ${r.medicines && r.medicines.length ? `
-                    <table class="prescription-table">
-                        <thead><tr><th>Medicine</th><th>Strength</th><th>Dose</th><th>Frequency & timing</th><th>Duration</th></tr></thead>
-                        <tbody>${r.medicines.map(m => `
-                            <tr>
-                                <td><strong>${escapeHtml(m.name || 'Medicine')}</strong>${m.route ? `<div>${escapeHtml(m.route)}</div>` : ''}</td>
-                                <td>${escapeHtml(m.strength || '—')}</td>
-                                <td>${escapeHtml(m.dosage || '—')}</td>
-                                <td>${escapeHtml([m.frequency, m.timing].filter(Boolean).join(' · ') || '—')}</td>
-                                <td>${escapeHtml(m.days ? `${m.days} days` : '—')}</td>
-                            </tr>
-                            ${m.quantity || m.instructions ? `<tr><td colspan="5"><span class="prescription-sheet-label">Additional directions</span>${[m.quantity, m.instructions].filter(Boolean).map(escapeHtml).join(' · ')}</td></tr>` : ''}
-                        `).join('')}</tbody>
-                    </table>
-                ` : '<p style="padding:14px 0;color:var(--text-muted);">No medicine details recorded.</p>'}
-            </div>
-            ${r.tests ? `<div class="prescription-sheet-section"><strong>Recommended tests</strong><br>${escapeHtml(r.tests)}</div>` : ''}
-            ${r.notes ? `<div class="prescription-sheet-section"><strong>Doctor instructions</strong><br>${escapeHtml(r.notes)}</div>` : ''}
-            <footer class="prescription-sheet-section" style="font-size:11px;color:var(--text-muted);">Please follow the instructions provided by your doctor. Contact the clinic if any instruction is unclear.</footer>
-        </article>
-    `).join('');
+    list.innerHTML = records.map(r => renderPrescriptionPadMarkup(r, false)).join('');
 }
 
 window.summarizePatientRecordsLocally = async function () {
@@ -2732,16 +2706,27 @@ window.summarizePatientRecordsLocally = async function () {
 };
 
 window.printPatientPrescription = function (recordId) {
-    document.querySelectorAll('.prescription-sheet.print-target').forEach(sheet => sheet.classList.remove('print-target'));
     const sheet = document.getElementById(`prescription-${recordId}`);
     if (!sheet) return;
-    sheet.classList.add('print-target');
+    let mount = document.getElementById('rxPrintMount');
+    if (!mount) {
+        mount = document.createElement('div');
+        mount.id = 'rxPrintMount';
+        document.body.appendChild(mount);
+    }
+    const clone = sheet.cloneNode(true);
+    clone.classList.add('print-target');
+    clone.querySelectorAll('.prescription-actions').forEach(el => el.remove());
+    mount.replaceChildren(clone);
     document.body.classList.add('prescription-printing');
-    window.print();
-    window.setTimeout(() => {
+
+    const cleanup = () => {
         document.body.classList.remove('prescription-printing');
-        sheet.classList.remove('print-target');
-    }, 500);
+        mount.replaceChildren();
+    };
+    window.addEventListener('afterprint', cleanup, { once: true });
+    window.print();
+    window.setTimeout(cleanup, 1200);
 };
 
 window.openBookModal = function (docId, docName, docDept, docFee) {
@@ -3279,12 +3264,17 @@ function runLocalRxSafetyChecks(allergiesText, diagnosis, medicines) {
     if (!medicines.length) completenessWarnings.push('No medicine name entered; confirm whether intentional.');
 
     const seen = new Set();
+    const seenSalts = new Set();
     let nsaidCount = 0;
-    const nsaidKeys = ['ibuprofen', 'naproxen', 'diclofenac', 'aspirin'];
-    const betaLactams = ['amoxicillin', 'ampicillin', 'cefixime', 'cefuroxime', 'cephalexin', 'penicillin'];
+    const nsaidKeys = ['ibuprofen', 'naproxen', 'diclofenac', 'aspirin', 'aceclofenac', 'nimesulide', 'etoricoxib', 'piroxicam', 'ketorolac'];
+    const betaLactams = ['amoxicillin', 'ampicillin', 'cefixime', 'cefuroxime', 'cephalexin', 'cefpodoxime', 'penicillin'];
 
     medicines.forEach((m, idx) => {
         const lower = m.name.toLowerCase();
+        const datasetMatch = lookupTabletInfo(m.name);
+        const compositionText = String(m.generic || datasetMatch?.composition || datasetMatch?.generic || '').toLowerCase();
+        const combinedDrugText = `${lower} ${compositionText}`.trim();
+
         const missing = [
             ['strength', m.strength],
             ['dose', m.dosage],
@@ -3295,16 +3285,32 @@ function runLocalRxSafetyChecks(allergiesText, diagnosis, medicines) {
         if (missing.length) completenessWarnings.push(`Medicine ${idx + 1} (${m.name}): missing ${missing.join(', ')}.`);
         if (seen.has(lower)) alerts.push(`Duplicate medicine entry: ${m.name}.`);
         seen.add(lower);
-        if (nsaidKeys.some(k => lower.includes(k))) nsaidCount++;
+
+        const activeGeneric = (datasetMatch?.generic || m.generic || '').toLowerCase();
+        if (activeGeneric) {
+            activeGeneric.split('+').map(s => s.trim().split(/\s+\d/)[0].trim()).filter(s => s.length > 3).forEach(salt => {
+                if (seenSalts.has(salt)) {
+                    alerts.push(`Duplicate active ingredient "${salt}" across prescribed tablets (e.g. ${m.name}).`);
+                } else {
+                    seenSalts.add(salt);
+                }
+            });
+        }
+
+        if (nsaidKeys.some(k => combinedDrugText.includes(k))) nsaidCount++;
         if (allergiesLower && !['none', 'nil', 'no known allergies', 'nka', 'na'].includes(allergiesLower)) {
-            if (allergiesLower.includes(lower) || lower.split(/\s+/).some(t => t.length > 3 && allergiesLower.includes(t))) {
-                alerts.push(`ALLERGY CONFLICT: Patient allergy "${allergiesText}" matches "${m.name}".`);
+            const tokens = combinedDrugText.split(/[^a-z0-9]+/).filter(t => t.length > 3);
+            if (allergiesLower.includes(lower) || tokens.some(t => allergiesLower.includes(t))) {
+                alerts.push(`ALLERGY CONFLICT: Patient allergy "${allergiesText}" matches "${m.name}"${compositionText ? ` (${m.generic || datasetMatch?.generic})` : ''}.`);
             }
-            if ((allergiesLower.includes('penicillin') || allergiesLower.includes('amoxicillin')) && betaLactams.some(b => lower.includes(b))) {
+            if ((allergiesLower.includes('penicillin') || allergiesLower.includes('amoxicillin')) && betaLactams.some(b => combinedDrugText.includes(b))) {
                 alerts.push(`ALLERGY CAUTION: Penicillin/beta-lactam sensitivity with "${m.name}".`);
             }
-            if (allergiesLower.includes('nsaid') && nsaidKeys.some(k => lower.includes(k))) {
+            if (allergiesLower.includes('nsaid') && nsaidKeys.some(k => combinedDrugText.includes(k))) {
                 alerts.push(`ALLERGY CONFLICT: NSAID sensitivity recorded with "${m.name}".`);
+            }
+            if ((allergiesLower.includes('sulfa') || allergiesLower.includes('sulfonamide')) && (combinedDrugText.includes('co-trimoxazole') || combinedDrugText.includes('sulfamethoxazole'))) {
+                alerts.push(`ALLERGY CONFLICT: Sulfonamide sensitivity recorded with "${m.name}".`);
             }
         }
     });
@@ -3626,89 +3632,446 @@ window.downloadPrescriptionPdf = function (recordId) {
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF({ unit: 'pt', format: 'a4' });
     const pageW = doc.internal.pageSize.getWidth();
-    let y = 50;
+    const pageH = doc.internal.pageSize.getHeight();
+    const navy = [12, 42, 77];
+    const gold = [212, 162, 63];
+    const slate = [237, 243, 248];
+    const ink = [16, 36, 61];
+    const muted = [73, 103, 133];
 
-    doc.setFillColor(15, 47, 38);
-    doc.rect(0, 0, pageW, 88, 'F');
-    doc.setTextColor(255, 255, 255);
+    const clinicName = String(record.clinicName || clinicSettingsCache?.clinicName || 'Ayuker Clinic');
+    const tagline = String(record.clinicTagline || clinicSettingsCache?.tagline || 'Better Health · Brighter Life');
+    const clinicAddress = String(record.clinicAddress || clinicSettingsCache?.address || 'Clinic OPD Center');
+    const clinicPhone = String(record.clinicPhone || clinicSettingsCache?.emergencyPhone || '—');
+    const clinicEmail = String(record.clinicEmail || clinicSettingsCache?.clinicEmail || 'ayukerclinic@gmail.com');
+    const doctorDoc = cachedDoctors.find(d => d.id === record.doctorId) || {};
+    const doctorName = String(record.doctorName || doctorDoc.name || 'Doctor').replace(/^Dr\.\s*/i, '');
+    const doctorQual = String(record.doctorQualification || doctorDoc.qualification || 'MBBS');
+    const doctorSpec = String(record.doctorSpecialty || doctorDoc.specialty || 'General Physician');
+    const doctorReg = String(record.doctorRegNo || doctorDoc.regNo || '—');
+    const patientCode = String(record.patientCode || (record.patientUid ? `PT-${record.patientUid.slice(0, 6).toUpperCase()}` : 'Walk-in'));
+    const ageGender = [record.patientAge || '', record.patientGender || ''].filter(Boolean).join(' / ') || '—';
+    const weightStr = record.vitals?.weight ? `${record.vitals.weight} kg` : '—';
+
+    // Top Header Banner (Navy & Gold accent)
+    doc.setFillColor(...navy);
+    doc.triangle(pageW * 0.56, 0, pageW, 0, pageW, 74, 'F');
+    doc.setFillColor(...gold);
+    doc.rect(pageW * 0.52, 0, pageW * 0.48, 8, 'F');
+
+    doc.setDrawColor(...navy);
+    doc.setLineWidth(1.6);
+    doc.circle(62, 46, 21);
+    doc.setDrawColor(...gold);
+    doc.setLineWidth(1.4);
+    doc.circle(62, 46, 17);
+    doc.setTextColor(...navy);
+    doc.setFontSize(13);
+    doc.text('Rx', 54, 51);
+    doc.line(94, 24, 94, 68);
+
     doc.setFontSize(18);
-    doc.text(String(record.clinicName || 'Ayuker Clinic'), 42, 40);
-    doc.setFontSize(10);
-    doc.text('DIGITAL PRESCRIPTION', 42, 60);
-    doc.text(`Date: ${record.date || ''}`, pageW - 140, 60);
+    doc.text(clinicName, 106, 42);
+    doc.setFontSize(9);
+    doc.setTextColor(...muted);
+    doc.text(tagline, 106, 58);
 
-    y = 116;
-    doc.setTextColor(20, 30, 35);
-    doc.setFontSize(11);
-    doc.text(`Patient: ${record.patientName || 'Patient'}`, 42, y);
-    doc.text(`Doctor: Dr. ${record.doctorName || 'Doctor'}`, 320, y);
-    y += 20;
-    doc.text(`Diagnosis: ${record.diagnosis || 'Consultation'}`, 42, y);
-    if (record.allergies) {
-        y += 18;
-        doc.setTextColor(180, 30, 30);
-        doc.text(`Allergies: ${record.allergies}`, 42, y);
-        doc.setTextColor(20, 30, 35);
-    }
-    const vitalsParts = record.vitals ? [
-        record.vitals.bp && `BP ${record.vitals.bp}`,
-        record.vitals.pulse && `Pulse ${record.vitals.pulse} bpm`,
-        record.vitals.temp && `Temp ${record.vitals.temp} F`,
-        record.vitals.spo2 && `SpO2 ${record.vitals.spo2}%`,
-        record.vitals.weight && `Wt ${record.vitals.weight} kg`
-    ].filter(Boolean) : [];
-    if (vitalsParts.length) {
-        y += 18;
-        doc.setFontSize(10);
-        doc.text(`Vitals: ${vitalsParts.join(' | ')}`, 42, y);
+    // Contact Strip
+    doc.setFillColor(248, 250, 252);
+    doc.rect(32, 82, pageW - 64, 24, 'F');
+    doc.setDrawColor(...navy);
+    doc.setLineWidth(1.2);
+    doc.line(32, 82, pageW - 32, 82);
+    doc.line(32, 106, pageW - 32, 106);
+    doc.setFontSize(8.5);
+    doc.setTextColor(...navy);
+    doc.text(`Loc: ${clinicAddress.slice(0, 36)}`, 40, 97);
+    doc.text(`Ph: ${clinicPhone}`, 250, 97);
+    doc.text(`Email: ${clinicEmail}`, 390, 97);
+
+    // Doctor Details & Patient Details Cards
+    doc.setFillColor(...slate);
+    doc.setDrawColor(...muted);
+    doc.setLineWidth(1);
+    doc.roundedRect(32, 122, 206, 78, 8, 8, 'FD');
+    doc.roundedRect(248, 122, pageW - 280, 78, 8, 8, 'FD');
+
+    doc.setFillColor(...navy);
+    doc.roundedRect(44, 114, 96, 16, 7, 7, 'F');
+    doc.roundedRect(260, 114, 96, 16, 7, 7, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(8.5);
+    doc.text('Doctor Details', 58, 125);
+    doc.text('Patient Details', 274, 125);
+
+    doc.setTextColor(...ink);
+    doc.setFontSize(9.5);
+    doc.text(`Dr. ${doctorName}`, 44, 144);
+    doc.setFontSize(8.5);
+    doc.text(`${doctorQual} (${doctorSpec})`.slice(0, 34), 44, 162);
+    doc.text(`Reg. No. : ${doctorReg}`, 44, 180);
+
+    doc.setFontSize(9.5);
+    doc.text(`Name : ${String(record.patientName || 'Patient').slice(0, 24)}`, 260, 144);
+    doc.setFontSize(8.5);
+    doc.text(`Age / Gender : ${ageGender}`, 260, 162);
+    doc.text(`Patient ID : ${patientCode}`, 260, 180);
+
+    doc.line(430, 132, 430, 192);
+    doc.text(`Date : ${formatDateDDMMYYYY(record.date)}`, 440, 150);
+    doc.text(`Weight : ${weightStr}`, 440, 174);
+
+    // Rx Symbol + Horizontal Rule
+    doc.setFontSize(26);
+    doc.setTextColor(...navy);
+    doc.text('Rx', 34, 232);
+    doc.setLineWidth(1.5);
+    doc.line(74, 224, pageW - 32, 224);
+    if (record.diagnosis) {
+        doc.setFontSize(9.5);
+        doc.text(`Diagnosis: ${record.diagnosis}`, 80, 239);
     }
 
+    // 5-Column Medicine Table
+    let y = 256;
+    const colX = [32, 64, 204, 336, 488, pageW - 32];
+    const headers = ['Sr.', 'Tablet / Medicine (Brand)', 'Generic / Composition', 'Dosage & Instructions', 'Duration'];
+    doc.setFillColor(...navy);
+    doc.rect(colX[0], y, colX[5] - colX[0], 26, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(8);
+    headers.forEach((h, i) => {
+        doc.text(h, colX[i] + 5, y + 16);
+    });
     y += 26;
-    doc.setFontSize(12);
-    doc.text('Medications', 42, y);
-    y += 16;
-    doc.setFontSize(10);
+
     const meds = Array.isArray(record.medicines) ? record.medicines : [];
-    if (!meds.length) {
-        doc.text('No medicines recorded.', 42, y);
-        y += 16;
-    } else {
-        meds.forEach((m, idx) => {
-            if (y > 760) { doc.addPage(); y = 50; }
-            const title = `${idx + 1}. ${m.name || ''}${m.strength ? ` (${m.strength})` : ''}`;
-            const details = [m.dosage, m.frequency, m.timing, m.days ? `${m.days} days` : '', m.route].filter(Boolean).join(' | ');
-            doc.text(title, 42, y);
-            y += 14;
-            if (details) {
-                doc.setTextColor(80, 90, 100);
-                doc.text(`   ${details}`, 42, y);
-                doc.setTextColor(20, 30, 35);
-                y += 14;
-            }
-            if (m.instructions) {
-                const wrapped = doc.splitTextToSize(`   Note: ${m.instructions}`, pageW - 90);
-                doc.text(wrapped, 42, y);
-                y += wrapped.length * 13;
-            }
-            y += 4;
-        });
+    const totalRows = Math.max(meds.length, 5);
+    doc.setTextColor(...ink);
+    doc.setDrawColor(51, 78, 104);
+    doc.setLineWidth(0.7);
+
+    for (let i = 0; i < totalRows; i++) {
+        const m = meds[i];
+        if (y > pageH - 200) {
+            doc.addPage();
+            y = 48;
+        }
+        const brandCol = m ? `${m.name || ''}${m.strength ? ` (${m.strength})` : ''}` : '';
+        const genCol = m ? (m.generic || lookupTabletInfo(m.name)?.composition || lookupTabletInfo(m.name)?.generic || '—') : '';
+        const doseCol = m ? [m.dosage, m.frequency, m.timing, m.route, m.instructions].filter(Boolean).join(' · ') || 'As directed' : '';
+        const durCol = m ? (m.days ? `${m.days} days` : (m.quantity || '—')) : '';
+
+        const bLines = doc.splitTextToSize(brandCol, colX[2] - colX[1] - 8);
+        const gLines = doc.splitTextToSize(genCol, colX[3] - colX[2] - 8);
+        const dLines = doc.splitTextToSize(doseCol, colX[4] - colX[3] - 8);
+        const durLines = doc.splitTextToSize(durCol, colX[5] - colX[4] - 8);
+        const rowLines = Math.max(1, bLines.length, gLines.length, dLines.length, durLines.length);
+        const rowH = Math.max(24, rowLines * 12 + 10);
+
+        for (let c = 0; c < 5; c++) {
+            doc.rect(colX[c], y, colX[c + 1] - colX[c], rowH);
+        }
+        if (m) {
+            doc.setFontSize(8.5);
+            doc.text(String(i + 1), colX[0] + 8, y + 15);
+            doc.text(bLines, colX[1] + 5, y + 15);
+            doc.text(gLines, colX[2] + 5, y + 15);
+            doc.text(dLines, colX[3] + 5, y + 15);
+            doc.text(durLines, colX[4] + 5, y + 15);
+        }
+        y += rowH;
     }
 
-    if (record.tests) {
-        y += 12;
-        const wrappedTests = doc.splitTextToSize(`Recommended Tests: ${record.tests}`, pageW - 84);
-        doc.text(wrappedTests, 42, y);
-        y += wrappedTests.length * 14;
-    }
-    if (record.notes) {
-        y += 12;
-        const wrappedNotes = doc.splitTextToSize(`Instructions / Notes: ${record.notes}`, pageW - 84);
-        doc.text(wrappedNotes, 42, y);
-    }
+    // Advice / Instructions Box
+    y += 18;
+    if (y > pageH - 165) { doc.addPage(); y = 50; }
+    const adviceItems = buildAdviceLines(record);
+    const adviceWrapped = adviceItems.flatMap(item => doc.splitTextToSize(`• ${item}`, pageW - 92));
+    const adviceBoxH = Math.max(66, adviceWrapped.length * 13 + 28);
+    doc.setDrawColor(...muted);
+    doc.roundedRect(32, y, pageW - 64, adviceBoxH, 8, 8, 'S');
+    doc.setFillColor(...navy);
+    doc.roundedRect(44, y - 9, 122, 17, 7, 7, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(8.5);
+    doc.text('Advice / Instructions', 54, y + 3);
+    doc.setTextColor(...ink);
+    doc.setFontSize(8.5);
+    doc.text(adviceWrapped.length ? adviceWrapped : ['• Follow doctor instructions and stay hydrated.'], 44, y + 22);
+
+    // Bottom Follow-up + Signature
+    y += adviceBoxH + 26;
+    doc.setDrawColor(...muted);
+    doc.roundedRect(32, y - 14, 190, 26, 7, 7, 'S');
+    doc.setTextColor(...navy);
+    doc.setFontSize(9);
+    doc.text(`Next Follow-up : ${record.followUpDate ? formatDateDDMMYYYY(record.followUpDate) : '__ / __ / ____'}`, 44, y + 3);
+
+    doc.line(pageW - 205, y + 2, pageW - 32, y + 2);
+    doc.text("Doctor's Signature", pageW - 156, y + 16);
+    doc.setFontSize(8);
+    doc.text(`Reg. No. : ${doctorReg}`, pageW - 152, y + 28);
+
+    // Footer Wave / Bar
+    doc.setFillColor(...gold);
+    doc.rect(0, pageH - 42, pageW, 5, 'F');
+    doc.setFillColor(...navy);
+    doc.rect(0, pageH - 37, pageW, 37, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(8.5);
+    doc.text(`${clinicName} · Digital Prescription`, 32, pageH - 15);
+    doc.text('Verified Clinic Record', pageW - 125, pageH - 15);
 
     const safeName = String(record.patientName || 'patient').replace(/[^a-z0-9_-]/gi, '_');
     doc.save(`Prescription_${safeName}_${record.date || 'visit'}.pdf`);
-    showToast('PDF Downloaded', 'Prescription PDF saved to your device.', 'success');
+    showToast('PDF Downloaded', 'Prescription PDF saved in clinic pad format.', 'success');
+};
+
+function formatDateDDMMYYYY(dateStr) {
+    if (!dateStr) return '__ / __ / ____';
+    const match = String(dateStr).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (match) return `${match[3]} / ${match[2]} / ${match[1]}`;
+    return String(dateStr);
+}
+
+function buildAdviceLines(record) {
+    const lines = [];
+    if (record.diagnosis) lines.push(`Diagnosis: ${record.diagnosis}`);
+    if (record.tests) lines.push(`Recommended Tests: ${record.tests}`);
+    if (record.allergies && !['none', 'nil', 'nka', 'na'].includes(String(record.allergies).toLowerCase().trim())) {
+        lines.push(`Allergy Alert: ${record.allergies}`);
+    }
+    if (record.vitals) {
+        const vp = [
+            record.vitals.bp && `BP ${record.vitals.bp}`,
+            record.vitals.pulse && `Pulse ${record.vitals.pulse} bpm`,
+            record.vitals.temp && `Temp ${record.vitals.temp}°F`,
+            record.vitals.spo2 && `SpO2 ${record.vitals.spo2}%`
+        ].filter(Boolean);
+        if (vp.length) lines.push(`Recorded Vitals: ${vp.join(', ')}`);
+    }
+    if (record.notes) {
+        String(record.notes).split(/\n+/).map(s => s.trim()).filter(Boolean).forEach(s => lines.push(s));
+    }
+    if (!lines.length) lines.push('Take prescribed medicines on time and contact the clinic if symptoms persist.');
+    return lines;
+}
+
+function renderPrescriptionPadMarkup(r, isDoctorView) {
+    const clinicName = r.clinicName || clinicSettingsCache?.clinicName || 'Ayuker Clinic';
+    const tagline = r.clinicTagline || clinicSettingsCache?.tagline || 'Better Health · Brighter Life';
+    const address = r.clinicAddress || clinicSettingsCache?.address || 'Clinic OPD Center';
+    const phone = r.clinicPhone || clinicSettingsCache?.emergencyPhone || '—';
+    const email = r.clinicEmail || clinicSettingsCache?.clinicEmail || 'ayukerclinic@gmail.com';
+    const doctorDoc = cachedDoctors.find(d => d.id === r.doctorId) || {};
+    const doctorName = String(r.doctorName || doctorDoc.name || 'Doctor').replace(/^Dr\.\s*/i, '');
+    const qual = r.doctorQualification || doctorDoc.qualification || 'MBBS';
+    const spec = r.doctorSpecialty || doctorDoc.specialty || 'General Physician';
+    const regNo = r.doctorRegNo || doctorDoc.regNo || '—';
+    const patientCode = r.patientCode || (r.patientUid ? `PT-${r.patientUid.slice(0, 6).toUpperCase()}` : 'Walk-in');
+    const ageGender = [r.patientAge || '', r.patientGender || ''].filter(Boolean).join(' / ') || '—';
+    const weight = r.vitals?.weight ? `${r.vitals.weight} kg` : '—';
+    const meds = Array.isArray(r.medicines) ? r.medicines : [];
+    const padRows = Math.max(meds.length, 4);
+    const adviceLines = buildAdviceLines(r);
+    const caduceusSvg = `<svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="50" cy="50" r="44" stroke="#0c2a4d" stroke-width="3"/><circle cx="50" cy="50" r="38" stroke="#d4a23f" stroke-width="2.5"/><path d="M50 18V82M36 28C44 22 56 22 64 28M34 38C45 32 55 46 66 38M36 52C46 46 54 60 64 52M40 66C47 62 53 70 60 66" stroke="#0c2a4d" stroke-width="3.2" stroke-linecap="round"/></svg>`;
+
+    const tableRowsHtml = Array.from({ length: padRows }, (_, idx) => {
+        const m = meds[idx];
+        if (!m) {
+            return `<tr><td style="height:28px;"></td><td></td><td></td><td></td><td></td></tr>`;
+        }
+        const genericText = m.generic || lookupTabletInfo(m.name)?.composition || lookupTabletInfo(m.name)?.generic || '—';
+        const doseText = [m.dosage, m.frequency, m.timing, m.route, m.quantity, m.instructions].filter(Boolean).join(' · ') || 'As directed';
+        const durText = m.days ? `${m.days} days` : '—';
+        return `
+            <tr>
+                <td><strong>${idx + 1}</strong></td>
+                <td><strong>${escapeHtml(m.name || '')}</strong>${m.strength ? ` <span style="color:#496785;">(${escapeHtml(m.strength)})</span>` : ''}</td>
+                <td>${escapeHtml(genericText)}</td>
+                <td>${escapeHtml(doseText)}</td>
+                <td>${escapeHtml(durText)}</td>
+            </tr>
+        `;
+    }).join('');
+
+    return `
+    <article class="prescription-sheet rx-pad" id="prescription-${escapeHtml(r.id || 'record')}">
+        <div class="rx-pad-top">
+            <svg class="rx-pad-wave-top" viewBox="0 0 400 90" preserveAspectRatio="none"><path d="M120 0 H400 V72 C320 50 220 20 120 0 Z" fill="#0c2a4d"/><path d="M90 0 C210 28 310 56 400 76 V86 C295 66 190 34 70 0 Z" fill="#d4a23f"/></svg>
+            <div class="rx-pad-brand-left">
+                <div class="rx-pad-emblem">${caduceusSvg}</div>
+                <div class="rx-pad-vbar"></div>
+                <div>
+                    <div class="rx-pad-clinic-name">${escapeHtml(clinicName)}</div>
+                    <div class="rx-pad-clinic-sub">Digital Medical Prescription</div>
+                </div>
+            </div>
+            <div class="rx-pad-tagline-right">
+                <span style="font-size:20px;">💙</span>
+                <div class="rx-pad-tagline-text">${escapeHtml(tagline)}</div>
+            </div>
+        </div>
+
+        <div class="rx-pad-contact">
+            <div><span>📍</span><span>${escapeHtml(address)}</span></div>
+            <div><span>📞</span><span>${escapeHtml(phone)}</span></div>
+            <div><span>✉️</span><span>${escapeHtml(email)}</span></div>
+        </div>
+
+        <div class="rx-pad-body">
+            <div class="rx-pad-watermark">${caduceusSvg}</div>
+
+            <div class="rx-pad-cards">
+                <div class="rx-pad-card">
+                    <span class="rx-pad-pill">🩺 Doctor Details</span>
+                    <div class="rx-pad-line"><strong>Dr. ${escapeHtml(doctorName)}</strong></div>
+                    <div class="rx-pad-line">${escapeHtml(qual)} (${escapeHtml(spec)})</div>
+                    <div class="rx-pad-line">Reg. No. : <strong>${escapeHtml(regNo)}</strong></div>
+                </div>
+                <div class="rx-pad-card">
+                    <span class="rx-pad-pill">👤 Patient Details</span>
+                    <div class="rx-pad-card-grid">
+                        <div>
+                            <div class="rx-pad-line">Name : <strong>${escapeHtml(r.patientName || currentUserData?.name || 'Patient')}</strong></div>
+                            <div class="rx-pad-line">Age / Gender : <strong>${escapeHtml(ageGender)}</strong></div>
+                            <div class="rx-pad-line">Patient ID : <strong>${escapeHtml(patientCode)}</strong></div>
+                        </div>
+                        <div class="rx-pad-meta-col">
+                            <div class="rx-pad-line">📅 Date : <strong>${escapeHtml(formatDateDDMMYYYY(r.date))}</strong></div>
+                            <div class="rx-pad-line">⚖️ Weight : <strong>${escapeHtml(weight)}</strong></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="rx-pad-rx-row">
+                <span class="rx-pad-rx-symbol">R<sub>x</sub></span>
+                <div class="rx-pad-rx-rule"></div>
+                ${r.diagnosis ? `<span class="rx-pad-rx-diag">${escapeHtml(r.diagnosis)}</span>` : ''}
+            </div>
+
+            <div class="rx-pad-table-wrap">
+                <table class="rx-pad-table">
+                    <thead>
+                        <tr>
+                            <th style="width:52px;">Sr. No.</th>
+                            <th>Tablet / Medicine Name (Brand Name)</th>
+                            <th>Generic Name / Composition</th>
+                            <th>Dosage &amp; Instructions</th>
+                            <th style="width:92px;">Duration</th>
+                        </tr>
+                    </thead>
+                    <tbody>${tableRowsHtml}</tbody>
+                </table>
+            </div>
+
+            <div class="rx-pad-advice">
+                <span class="rx-pad-pill">📋 Advice / Instructions</span>
+                <ul class="rx-pad-advice-list">
+                    ${adviceLines.map(line => `<li>${escapeHtml(line)}</li>`).join('')}
+                </ul>
+            </div>
+
+            <div class="rx-pad-bottom">
+                <div class="rx-pad-followup">
+                    <span>📅</span>
+                    <span>Next Follow-up : ${escapeHtml(r.followUpDate ? formatDateDDMMYYYY(r.followUpDate) : '__ / __ / ____')}</span>
+                </div>
+                <div class="rx-pad-signature">
+                    <div style="font-size:13px;font-style:italic;color:#496785;margin-bottom:4px;">Dr. ${escapeHtml(doctorName)}</div>
+                    <div class="rx-pad-signature-line">Doctor's Signature</div>
+                    <div style="font-size:11px;">Reg. No. : ${escapeHtml(regNo)}</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="rx-pad-footer">
+            <span style="font-size:12px;font-weight:700;">💓 ${escapeHtml(clinicName)}</span>
+            <span style="font-size:11px;opacity:0.85;">➕ &nbsp; 💊 &nbsp; 🩺</span>
+        </div>
+
+        <div class="rx-pad-actions-bar prescription-actions">
+            <button class="btn btn-outline btn-sm" type="button" onclick="downloadPrescriptionPdf('${escapeHtml(r.id || 'record')}')">📄 Download PDF</button>
+            <button class="btn btn-outline btn-sm" type="button" onclick="sharePrescriptionWhatsApp('${escapeHtml(r.id || 'record')}')">📲 WhatsApp</button>
+            <button class="btn btn-primary btn-sm" type="button" onclick="printPatientPrescription('${escapeHtml(r.id || 'record')}')">🖨️ Print Rx Pad</button>
+        </div>
+    </article>`;
+}
+
+async function loadIndianTabletsDataset() {
+    if (cachedIndianTablets.length) return cachedIndianTablets;
+    try {
+        const res = await fetch('assets/data/indian_tablets.json');
+        if (!res.ok) return [];
+        const rows = await res.json();
+        if (!Array.isArray(rows)) return [];
+        cachedIndianTablets = rows;
+        indianTabletsByName.clear();
+        indianTabletsByGeneric.clear();
+        rows.forEach(item => {
+            if (item?.name) indianTabletsByName.set(item.name.toLowerCase(), item);
+            if (item?.generic) {
+                const gKey = item.generic.toLowerCase();
+                if (!indianTabletsByGeneric.has(gKey)) indianTabletsByGeneric.set(gKey, item);
+            }
+        });
+        const datalist = document.getElementById('commonMedicines');
+        if (datalist) {
+            const seen = new Set();
+            const options = [];
+            rows.forEach(item => {
+                if (item.name && !seen.has(item.name.toLowerCase())) {
+                    seen.add(item.name.toLowerCase());
+                    options.push(`<option value="${escapeHtml(item.name)}">${escapeHtml(item.composition || item.generic || '')}</option>`);
+                }
+            });
+            rows.forEach(item => {
+                if (item.generic && !seen.has(item.generic.toLowerCase())) {
+                    seen.add(item.generic.toLowerCase());
+                    options.push(`<option value="${escapeHtml(item.generic)}">${escapeHtml(item.category || '')}</option>`);
+                }
+            });
+            datalist.innerHTML = options.join('');
+        }
+        return rows;
+    } catch (err) {
+        console.warn('Could not load Indian tablets dataset:', err);
+        return [];
+    }
+}
+
+function lookupTabletInfo(name) {
+    const key = String(name || '').trim().toLowerCase();
+    if (!key) return null;
+    return indianTabletsByName.get(key) || indianTabletsByGeneric.get(key) || null;
+}
+
+window.onMedicineNameInput = function (inputEl) {
+    if (!inputEl) return;
+    const row = inputEl.closest('.medicine-entry');
+    if (!row) return;
+    const match = lookupTabletInfo(inputEl.value);
+    const genericInput = row.querySelector('.med-generic');
+    const strengthInput = row.querySelector('.med-strength');
+    const routeSelect = row.querySelector('.med-route');
+    const hintEl = row.querySelector('.med-meta-hint');
+
+    if (match) {
+        if (genericInput) genericInput.value = match.composition || match.generic || '';
+        if (strengthInput && !strengthInput.value.trim() && match.composition) {
+            const strengthMatch = match.composition.match(/(\d+(?:\.\d+)?\s*(?:mg|mcg|g|ml|IU|%))/i);
+            if (strengthMatch) strengthInput.value = strengthMatch[1];
+        }
+        if (routeSelect && !routeSelect.value) routeSelect.value = 'Oral';
+        if (hintEl) {
+            hintEl.textContent = `${match.brand ? match.brand + ' · ' : ''}${match.category || ''} · Used for: ${match.uses || '—'} · ${match.rxStatus || ''}`;
+            hintEl.hidden = false;
+        }
+    } else if (hintEl) {
+        hintEl.hidden = true;
+    }
 };
 
 window.sharePrescriptionWhatsApp = function (recordId) {
