@@ -42,6 +42,9 @@
             <button class="sidebar-item" onclick="switchTab('myRecords')">
                 <span class="icon">📋</span> Medical Records
             </button>
+            <button class="sidebar-item" onclick="switchTab('myBills')">
+                <span class="icon">💳</span> Bills & Receipts
+            </button>
 
             <div class="sidebar-section-title">Account</div>
             <button class="sidebar-item" onclick="switchTab('profile')">
@@ -218,6 +221,18 @@
                 </div>
             </div>
 
+            <!-- TAB: BILLS & RECEIPTS -->
+            <div id="tab-myBills" class="tab-content">
+                <h2 style="font-size:20px;font-weight:700;margin-bottom:16px;">💳 My Bills & Receipts</h2>
+                <div id="patientBillsList">
+                    <div class="empty-state" style="padding:60px;">
+                        <span class="empty-state-icon">💳</span>
+                        <span class="empty-state-title">No invoices yet</span>
+                        <span class="empty-state-text">Clinic consultation and test bills will appear here</span>
+                    </div>
+                </div>
+            </div>
+
             <!-- TAB: PROFILE -->
             <div id="tab-profile" class="tab-content">
                 <div class="card" style="max-width:600px;">
@@ -269,8 +284,12 @@
                                 <textarea id="profAddress" class="form-textarea" placeholder="Your address" style="min-height:60px;"></textarea>
                             </div>
                             <div class="form-group">
-                                <label class="form-label">Notes (Allergies, conditions, etc.)</label>
-                                <textarea id="profNote" class="form-textarea" placeholder="Any medical conditions, allergies..." style="min-height:60px;"></textarea>
+                                <label class="form-label">Known Allergies (Drug / Food / Environmental)</label>
+                                <input type="text" id="profAllergies" class="form-input" placeholder="e.g. Penicillin, Sulfa, Peanuts (or None)">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Medical Notes & Chronic Conditions</label>
+                                <textarea id="profNote" class="form-textarea" placeholder="Any chronic conditions, ongoing medications..." style="min-height:60px;"></textarea>
                             </div>
                             <button type="submit" class="btn btn-primary" style="width:100%;">💾 Update Profile</button>
                         </form>
@@ -312,7 +331,8 @@
                 <div class="form-group">
                     <label class="form-label">Symptoms / Reason for Visit</label>
                     <textarea id="bookSymptoms" class="form-textarea" placeholder="Describe your symptoms or reason..."></textarea>
-                    <button class="btn btn-outline btn-xs ai-helper-button" type="button" onclick="preparePatientVisit()">AI ✨ Prepare for visit</button>
+                    <button class="btn btn-outline btn-xs ai-helper-button" type="button" onclick="preparePatientVisit()">AI ✨ Triage & Prepare for visit</button>
+                    <div id="bookTriageOutput" class="ai-helper-output" role="status" hidden></div>
                     <div id="visitPrepOutput" class="ai-helper-output" role="status" hidden></div>
                 </div>
             </form>
@@ -364,6 +384,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
 
 <!-- App Scripts -->
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
 <script src="js/firestore.js"></script>
 <script src="js/auth.js"></script>
 <script src="js/dashboard.js"></script>

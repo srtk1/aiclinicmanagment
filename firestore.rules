@@ -58,10 +58,13 @@ service cloud.firestore {
       allow list: if isAdmin();
       allow create: if isAdmin() || (signedIn() && request.auth.uid == userId &&
         request.resource.data.role == 'patient');
-      allow update: if isAdmin() || (signedIn() && request.auth.uid == userId &&
-        request.resource.data.role == resource.data.role &&
-        request.resource.data.roleVerified == resource.data.roleVerified &&
-        request.resource.data.isActive == resource.data.isActive);
+      allow update: if isAdmin() ||
+        (isDoctor() && resource.data.role == 'patient' &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['allergies', 'chronicConditions', 'updatedAt'])) ||
+        (signedIn() && request.auth.uid == userId &&
+          request.resource.data.role == resource.data.role &&
+          request.resource.data.roleVerified == resource.data.roleVerified &&
+          request.resource.data.isActive == resource.data.isActive);
       allow delete: if isAdmin();
     }
 
@@ -134,6 +137,16 @@ service cloud.firestore {
     match /clinic_settings/{settingId} {
       allow read: if true;
       allow write: if isAdmin();
+    }
+
+    match /invoices/{invoiceId} {
+      allow get, list: if isAdmin() || isReceptionist() ||
+        (isDoctor() && resource.data.doctorId == request.auth.uid) ||
+        (isPatient() && resource.data.patientUid == request.auth.uid);
+      allow create: if isAdmin() || isReceptionist() ||
+        (isDoctor() && request.resource.data.doctorId == request.auth.uid);
+      allow update: if isAdmin() || isReceptionist();
+      allow delete: if isAdmin();
     }
 
   }

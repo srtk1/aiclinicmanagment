@@ -17,12 +17,15 @@ let cachedDoctors = [];
 let cachedRecords = [];
 let cachedLogs = [];
 let cachedNotifications = [];
+let cachedInvoices = [];
+let clinicSettingsCache = null;
 
 let unsubscribeAppointments = null;
 let unsubscribeUsers = null;
 let unsubscribeDoctors = null;
 let unsubscribeLogs = null;
 let unsubscribeRecords = null;
+let unsubscribeInvoices = null;
 let unsubscribeNotifications = [];
 let unsubscribePatientProfile = null;
 let unsubscribeAdminPatientRoster = null;
@@ -113,6 +116,8 @@ window.switchTab = function (tabId) {
             users: 'User Management',
             doctors: 'Doctor Directory',
             walkIn: 'Walk-in Registration',
+            billing: 'Billing & Invoices',
+            myBills: 'Bills & Receipts',
             prescriptions: 'Prescriptions & Records',
             myRecords: 'My Health Records',
             profile: 'My Profile',
@@ -487,10 +492,20 @@ function initAdminDashboard() {
         renderActivityLogs(logs);
     }, err => handleSnapshotErr("activity_logs", err));
 
+    // 4b. Invoices Stream
+    unsubscribeInvoices = window.db.collection('invoices').onSnapshot(snapshot => {
+        const invoices = [];
+        snapshot.forEach(doc => invoices.push({ id: doc.id, ...doc.data() }));
+        cachedInvoices = invoices;
+        renderBillingInvoices(invoices);
+        updateBillingStats(invoices);
+    }, err => console.warn("Invoices snapshot warning:", err));
+
     // 5. Settings Load
     window.db.collection('clinic_settings').doc('main').get().then(doc => {
         if (doc.exists) {
             const s = doc.data();
+            clinicSettingsCache = s;
             if (document.getElementById('setClinicName')) document.getElementById('setClinicName').value = s.clinicName || 'Ayuker Clinic';
             if (document.getElementById('setClinicTagline')) document.getElementById('setClinicTagline').value = s.tagline || 'AI-Driven Healthcare Management';
             if (document.getElementById('setOpenTime')) document.getElementById('setOpenTime').value = s.openTime || '09:00';
@@ -1121,6 +1136,7 @@ function attachAdminForms() {
             const type = document.getElementById('wiType')?.value || 'walk-in';
             const doctorId = document.getElementById('wiDoctor')?.value;
             const doctor = cachedDoctors.find(item => item.id === doctorId);
+            const allergies = document.getElementById('wiAllergies')?.value.trim() || '';
             const symptoms = document.getElementById('wiSymptoms')?.value.trim();
 
             if (!name || !phone || !doctor) {
@@ -1128,6 +1144,7 @@ function attachAdminForms() {
                 return;
             }
 
+            const triage = runLocalTriage(symptoms, age, type);
             try {
                 await window.db.collection('appointments').add({
                     patientName: name,
@@ -1138,6 +1155,9 @@ function attachAdminForms() {
                     doctorName: doctor.name,
                     createdByUid: sessionStorage.getItem('userUid') || auth.currentUser?.uid || '',
                     createdByRole: 'admin',
+                    allergies: allergies,
+                    triageUrgency: triage.urgency,
+                    triageSummary: triage.summary,
                     symptoms: symptoms || 'Walk-in Consultation',
                     status: 'waiting',
                     date: getLocalDateString(),
@@ -1147,15 +1167,17 @@ function attachAdminForms() {
 
                 await window.createNotification({
                     targetRole: 'doctor',
-                    title: '🚶 New Walk-in Patient',
+                    title: triage.urgency === 'urgent' ? '🚨 Urgent Walk-in Patient' : '🚶 New Walk-in Patient',
                     doctorId: doctor.id,
-                    message: `${name} has been added to the queue for Dr. ${doctor.name}.`,
+                    message: `${name} (${triage.urgency.toUpperCase()}) added to queue for Dr. ${doctor.name}.`,
                     type: 'walkin'
                 });
 
                 logActivity(sessionStorage.getItem('userUid'), `WALK_IN_REGISTER: ${name}`, 'admin');
-                showToast("Registered", `Patient ${name} added to queue`, "success");
+                showToast("Registered", `Patient ${name} added to queue (${triage.urgency.toUpperCase()})`, triage.urgency === 'urgent' ? 'warning' : 'success');
                 walkInForm.reset();
+                const triageBox = document.getElementById('adminWalkInTriageOutput');
+                if (triageBox) triageBox.hidden = true;
                 switchTab('appointments');
             } catch (err) {
                 console.error("Walk-in error:", err);
@@ -1507,49 +1529,57 @@ window.organizePatientSymptoms = function () {
     if (status) status.textContent = 'Formatted on this device. Review and edit before saving; no diagnosis or treatment was generated.';
 };
 
-window.reviewPrescriptionCompleteness = function () {
+window.reviewPrescriptionCompleteness = async function () {
     const output = document.getElementById('prescCompletenessOutput');
     if (!output) return;
-    const items = [];
-    if (!document.getElementById('prescDiagnosis')?.value.trim()) {
-        items.push('Diagnosis field is blank.');
-    }
+    const diagnosis = document.getElementById('prescDiagnosis')?.value.trim() || '';
+    const allergies = document.getElementById('prescAllergies')?.value.trim() || '';
+    const age = document.getElementById('prescPatientAge')?.textContent.trim() || '';
+
     const medicineRows = [...document.querySelectorAll('#medicinesList .medicine-entry')];
-    const namedRows = medicineRows.filter(row => row.querySelector('.med-name')?.value.trim());
-    if (!namedRows.length) {
-        items.push('No medicine name entered; confirm whether this prescription intentionally has no medicine.');
+    const medicines = medicineRows
+        .map(row => ({
+            name: row.querySelector('.med-name')?.value.trim() || '',
+            strength: row.querySelector('.med-strength')?.value.trim() || '',
+            dosage: row.querySelector('.med-dosage')?.value.trim() || '',
+            frequency: row.querySelector('.med-frequency')?.value.trim() || '',
+            route: row.querySelector('.med-route')?.value.trim() || '',
+            days: row.querySelector('.med-days')?.value.trim() || ''
+        }))
+        .filter(m => m.name);
+
+    const localSafety = runLocalRxSafetyChecks(allergies, diagnosis, medicines);
+    renderRxSafetyOutput(output, {
+        riskLevel: localSafety.alerts.some(a => a.startsWith('ALLERGY CONFLICT')) ? 'high' : (localSafety.alerts.length ? 'moderate' : 'low'),
+        alerts: localSafety.alerts,
+        completenessWarnings: localSafety.completenessWarnings,
+        source: 'rules',
+        disclaimer: 'Checking pharmacological & allergy rules...'
+    });
+
+    const aiResult = await callClinicalAi('rx_safety_check', {
+        age,
+        allergies,
+        diagnosis,
+        medicines
+    });
+    if (aiResult) {
+        renderRxSafetyOutput(output, aiResult);
     }
-    namedRows.forEach((row, index) => {
-        const missing = [
-            ['strength', '.med-strength'],
-            ['dose', '.med-dosage'],
-            ['frequency', '.med-frequency'],
-            ['route', '.med-route'],
-            ['duration', '.med-days']
-        ].filter(([, selector]) => !row.querySelector(selector)?.value.trim()).map(([label]) => label);
-        if (missing.length) items.push(`Medicine ${index + 1}: review blank ${missing.join(', ')} field${missing.length === 1 ? '' : 's'}.`);
-    });
-    output.replaceChildren();
-    const heading = document.createElement('strong');
-    heading.textContent = items.length ? 'Review before saving' : 'Checklist complete';
-    output.appendChild(heading);
-    const list = document.createElement('ul');
-    (items.length ? items : ['No blank diagnosis or medicine-detail fields found.']).forEach(text => {
-        const item = document.createElement('li');
-        item.textContent = text;
-        list.appendChild(item);
-    });
-    output.appendChild(list);
-    const note = document.createElement('p');
-    note.textContent = 'On-device checklist only. It does not choose medicines, doses, or treatment; clinician review is required.';
-    output.appendChild(note);
-    output.hidden = false;
 };
 
-window.preparePatientVisit = function () {
+window.preparePatientVisit = async function () {
     const symptoms = document.getElementById('bookSymptoms')?.value.trim() || '';
+    const department = document.getElementById('bookDoctorDept')?.textContent.trim() || '';
     const output = document.getElementById('visitPrepOutput');
+    const triageOutput = document.getElementById('bookTriageOutput');
     if (!output) return;
+
+    const localTriage = runLocalTriage(symptoms, currentPatientContextData?.age || currentUserData?.age || '', 'online');
+    if (triageOutput && symptoms) {
+        renderTriageBox(triageOutput, localTriage);
+    }
+
     const details = symptoms
         ? symptoms.split(/[\n,;]+/).map(item => item.replace(/\s+/g, ' ').trim()).filter(Boolean)
         : [];
@@ -1568,6 +1598,32 @@ window.preparePatientVisit = function () {
     });
     output.appendChild(list);
     output.hidden = false;
+
+    if (symptoms) {
+        const [aiTriage, aiPrep] = await Promise.all([
+            callClinicalAi('triage', { symptoms, age: currentPatientContextData?.age || currentUserData?.age || '', appointmentType: 'online' }),
+            callClinicalAi('visit_prep', { symptoms, department })
+        ]);
+        if (aiTriage && triageOutput) renderTriageBox(triageOutput, aiTriage);
+        if (aiPrep) {
+            output.replaceChildren();
+            const heading = document.createElement('strong');
+            heading.textContent = `Visit Prep (${aiPrep.source === 'gemini' ? 'AI ✨ Gemini' : 'Local'})`;
+            output.appendChild(heading);
+            const prepList = document.createElement('ul');
+            [...(aiPrep.questionsToAsk || []), ...(aiPrep.whatToBring || []).slice(0, 2)].forEach(line => {
+                const li = document.createElement('li');
+                li.textContent = line;
+                prepList.appendChild(li);
+            });
+            output.appendChild(prepList);
+            if (aiPrep.redFlagNotice) {
+                const notice = document.createElement('p');
+                notice.textContent = aiPrep.redFlagNotice;
+                output.appendChild(notice);
+            }
+        }
+    }
 };
 
 window.refreshAiInsights = function () {
@@ -1647,6 +1703,11 @@ window.exportCSV = function (type) {
         cachedLogs.forEach(l => {
             rows.push([l.userId || '', l.userRole || '', l.action || '', l.timestamp?.toDate ? l.timestamp.toDate().toISOString() : '']);
         });
+    } else if (type === 'invoices') {
+        rows.push(['Invoice #', 'Patient', 'Doctor', 'Date', 'Total', 'Status', 'Method']);
+        cachedInvoices.forEach(inv => {
+            rows.push([inv.invoiceNumber || inv.id, inv.patientName || '', inv.doctorName || '', inv.date || '', inv.totalAmount || 0, inv.paymentStatus || 'unpaid', inv.paymentMethod || '']);
+        });
     }
 
     if (rows.length <= 1) {
@@ -1701,6 +1762,22 @@ function initDoctorDashboard() {
         cachedRecords = records;
         renderDoctorPrescriptionsList(records);
     }, err => window.reportFirestoreError('medical_records', err));
+
+    // 4. Invoices Stream
+    const invoicesQuery = currentAccountRole === 'admin' || currentRole === 'receptionist'
+        ? window.db.collection('invoices')
+        : window.db.collection('invoices').where('doctorId', '==', currentUserData.uid);
+    unsubscribeInvoices = invoicesQuery.onSnapshot(snapshot => {
+        const invoices = [];
+        snapshot.forEach(doc => invoices.push({ id: doc.id, ...doc.data() }));
+        cachedInvoices = invoices;
+        renderBillingInvoices(invoices);
+    }, err => console.warn('Doctor billing snapshot warning:', err));
+
+    // 5. Clinic settings cache
+    window.db.collection('clinic_settings').doc('main').get().then(doc => {
+        if (doc.exists) clinicSettingsCache = doc.data();
+    }).catch(() => {});
 
     attachDoctorForms();
 }
@@ -1766,22 +1843,28 @@ function renderDoctorQueue(appts) {
         container.innerHTML = activeQueue.map((a, idx) => {
             const isInConsult = a.status === 'in-consultation' || a.status === 'in-progress';
             const canPrescribe = currentRole === 'doctor' || currentAccountRole === 'admin';
+            const triageClass = ['urgent', 'priority', 'routine'].includes(a.triageUrgency) ? a.triageUrgency : '';
+            const vitalsMarkup = renderVitalsPills(a.vitals);
             return `
-            <div class="card" style="padding:18px;margin-bottom:12px;border-left:4px solid ${isInConsult ? 'var(--primary)' : 'var(--warning)'};border-radius:var(--radius-md);">
+            <div class="card" style="padding:18px;margin-bottom:12px;border-left:4px solid ${a.triageUrgency === 'urgent' ? 'var(--danger)' : isInConsult ? 'var(--primary)' : 'var(--warning)'};border-radius:var(--radius-md);">
                 <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;">
                     <div>
-                        <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
+                        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
                             <span class="badge ${isInConsult ? 'badge-blue' : 'badge-amber'}">
                                 ${isInConsult ? '🔄 IN CONSULTATION' : `#${idx + 1} WAITING`}
                             </span>
                             <span class="badge ${a.type === 'walk-in' ? 'badge-amber' : 'badge-blue'}">${escapeHtml(a.type || 'Online')}</span>
+                            ${triageClass ? `<span class="triage-badge ${triageClass}">${triageClass === 'urgent' ? '🚨 URGENT' : triageClass.toUpperCase()}</span>` : ''}
+                            ${a.allergies && !['none', 'nil', 'nka', 'na'].includes(String(a.allergies).toLowerCase().trim()) ? `<span class="badge badge-red">⚠️ Allergy: ${escapeHtml(a.allergies)}</span>` : ''}
                         </div>
                         <h3 style="font-size:18px;font-weight:700;margin:4px 0;">${escapeHtml(a.patientName || a.name || 'Patient')}</h3>
                         <div style="font-size:13px;color:var(--text-secondary);">
                             Age: ${escapeHtml(a.age || '—')} | Phone: ${escapeHtml(a.phone || '—')} | Symptoms: <strong>${escapeHtml(a.symptoms || 'General')}</strong>
                         </div>
+                        ${vitalsMarkup}
                     </div>
-                    <div style="display:flex;gap:8px;align-items:center;">
+                    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                        <button class="btn btn-outline btn-sm" onclick="openVitalsModal('${escapeHtml(a.id)}')">🩺 Vitals</button>
                         ${!isInConsult ? `
                             <button class="btn btn-primary btn-sm" onclick="updateAppointmentStatus('${escapeHtml(a.id)}', 'in-consultation')">▶ Call Patient</button>
                         ` : ''}
@@ -1803,15 +1886,19 @@ function renderDoctorQueue(appts) {
             const canPrescribe = currentRole === 'doctor' || currentAccountRole === 'admin';
             docApptsBody.innerHTML = appts.map(a => `
                 <tr data-status="${escapeHtml((a.status || 'pending').toLowerCase())}">
-                    <td><strong>${escapeHtml(a.patientName || a.name || 'Patient')}</strong></td>
+                    <td>
+                        <strong>${escapeHtml(a.patientName || a.name || 'Patient')}</strong>
+                        ${a.triageUrgency === 'urgent' ? ' <span class="triage-badge urgent">URGENT</span>' : ''}
+                    </td>
                     <td>${escapeHtml(a.age || '—')}</td>
                     <td>${escapeHtml(a.phone || '—')}</td>
                     <td><span class="badge ${a.type === 'walk-in' ? 'badge-amber' : 'badge-blue'}">${escapeHtml(a.type || 'Online')}</span></td>
                     <td>${escapeHtml(a.symptoms || 'Checkup')}</td>
                     <td><span class="badge ${getStatusBadgeClass(a.status)}">${escapeHtml(a.status || 'Pending')}</span></td>
                     <td>
-                        <div style="display:flex;gap:6px;">
-                            ${canPrescribe ? (a.status !== 'completed' ? `<button class="btn btn-primary btn-xs" data-patient-uid="${escapeHtml(a.patientUid || '')}" data-patient-name="${escapeHtml(a.patientName || a.name || '')}" onclick="openPrescriptionModalById('${escapeHtml(a.id)}')">Select & Prescribe</button>` : '✓ Done') : '—'}
+                        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                            <button class="btn btn-outline btn-xs" onclick="openVitalsModal('${escapeHtml(a.id)}')">🩺 Vitals</button>
+                            ${canPrescribe ? (a.status !== 'completed' ? `<button class="btn btn-primary btn-xs" data-patient-uid="${escapeHtml(a.patientUid || '')}" data-patient-name="${escapeHtml(a.patientName || a.name || '')}" onclick="openPrescriptionModalById('${escapeHtml(a.id)}')">Select & Prescribe</button>` : `<button class="btn btn-outline btn-xs" onclick="openInvoiceModal('${escapeHtml(a.id)}')">💳 Bill</button>`) : '—'}
                         </div>
                     </td>
                 </tr>
@@ -1871,6 +1958,14 @@ function renderDoctorPrescriptionsList(records) {
             <div class="prescription-sheet-meta">
                 <div><span class="prescription-sheet-label">Patient</span><strong>${escapeHtml(r.patientName || 'Patient')}</strong></div>
                 <div><span class="prescription-sheet-label">Prescribed by</span><strong>Dr. ${escapeHtml(r.doctorName || 'Doctor')}</strong></div>
+                ${r.allergies ? `<div><span class="prescription-sheet-label">Allergies</span><strong>${escapeHtml(r.allergies)}</strong></div>` : ''}
+            </div>
+            ${renderVitalsPills(r.vitals) ? `<div class="prescription-sheet-section"><strong>Vitals</strong>${renderVitalsPills(r.vitals)}</div>` : ''}
+            <div class="prescription-sheet-section">
+                <div class="prescription-actions">
+                    <button class="btn btn-outline btn-xs" type="button" onclick="downloadPrescriptionPdf('${escapeHtml(r.id || '')}')">📄 Download PDF</button>
+                    <button class="btn btn-outline btn-xs" type="button" onclick="sharePrescriptionWhatsApp('${escapeHtml(r.id || '')}')">📲 WhatsApp</button>
+                </div>
             </div>
             ${r.medicines && r.medicines.length ? `
                 <div class="prescription-table-wrap">
@@ -1912,6 +2007,7 @@ window.openPrescriptionModalById = function (apptId) {
 
 window.openPrescriptionModal = async function (apptId, patientName, patientAge, patientSymptoms, patientUid) {
     activePrescriptionSymptoms = patientSymptoms || '';
+    const linkedAppt = apptId ? cachedAppointments.find(item => item.id === apptId) : null;
     if (document.getElementById('prescApptId')) document.getElementById('prescApptId').value = apptId || '';
     if (document.getElementById('prescPatientId')) document.getElementById('prescPatientId').value = patientUid || '';
     if (document.getElementById('prescPatientName')) document.getElementById('prescPatientName').textContent = patientName || 'Patient';
@@ -1924,6 +2020,26 @@ window.openPrescriptionModal = async function (apptId, patientName, patientAge, 
         completenessOutput.replaceChildren();
         completenessOutput.hidden = true;
     }
+
+    // Pre-fill vitals from appointment if recorded during triage
+    const vitals = linkedAppt?.vitals || {};
+    if (document.getElementById('prescVitalBp')) document.getElementById('prescVitalBp').value = vitals.bp || '';
+    if (document.getElementById('prescVitalPulse')) document.getElementById('prescVitalPulse').value = vitals.pulse || '';
+    if (document.getElementById('prescVitalTemp')) document.getElementById('prescVitalTemp').value = vitals.temp || '';
+    if (document.getElementById('prescVitalSpo2')) document.getElementById('prescVitalSpo2').value = vitals.spo2 || '';
+    if (document.getElementById('prescVitalWeight')) document.getElementById('prescVitalWeight').value = vitals.weight || '';
+
+    // Pre-fill allergies from appointment or patient profile
+    let knownAllergies = linkedAppt?.allergies || '';
+    if (!knownAllergies && patientUid) {
+        try {
+            const pDoc = await window.db.collection('users').doc(patientUid).get();
+            if (pDoc.exists) knownAllergies = pDoc.data()?.allergies || '';
+        } catch (_) { /* ignore */ }
+    }
+    const allergiesInput = document.getElementById('prescAllergies');
+    if (allergiesInput) allergiesInput.value = knownAllergies;
+    updatePrescAllergyBanner(knownAllergies);
 
     // Clear the composer and start with one editable medicine row.
     const medList = document.getElementById('medicinesList');
@@ -2020,8 +2136,17 @@ window.savePrescription = async function () {
     const patientUid = document.getElementById('prescPatientId')?.value || '';
     const patientName = document.getElementById('prescPatientName')?.textContent || 'Patient';
     const diagnosis = document.getElementById('prescDiagnosis')?.value.trim();
+    const allergies = document.getElementById('prescAllergies')?.value.trim() || '';
     const tests = document.getElementById('prescTests')?.value.trim();
     const notes = document.getElementById('prescNotes')?.value.trim();
+    const vitals = {
+        bp: document.getElementById('prescVitalBp')?.value.trim() || '',
+        pulse: document.getElementById('prescVitalPulse')?.value.trim() || '',
+        temp: document.getElementById('prescVitalTemp')?.value.trim() || '',
+        spo2: document.getElementById('prescVitalSpo2')?.value.trim() || '',
+        weight: document.getElementById('prescVitalWeight')?.value.trim() || ''
+    };
+    const hasVitals = Object.values(vitals).some(Boolean);
 
     const rows = document.querySelectorAll('#medicinesList .medicine-entry');
     const medicines = [];
@@ -2076,6 +2201,8 @@ window.savePrescription = async function () {
             createdByRole: currentAccountRole || currentRole || 'doctor',
             clinicName,
             diagnosis: diagnosis,
+            allergies: allergies,
+            vitals: hasVitals ? vitals : null,
             medicines: medicines,
             tests: tests || '',
             notes: notes || '',
@@ -2085,13 +2212,23 @@ window.savePrescription = async function () {
 
         // Complete the appointment atomically with saving the prescription.
         if (apptId) {
-            batch.update(window.db.collection('appointments').doc(apptId), {
+            const apptUpdate = {
                 status: 'completed',
+                allergies: allergies,
                 completedAt: firebase.firestore.FieldValue.serverTimestamp(),
                 updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-            });
+            };
+            if (hasVitals) apptUpdate.vitals = vitals;
+            batch.update(window.db.collection('appointments').doc(apptId), apptUpdate);
         }
         await batch.commit();
+
+        if (patientUid && allergies) {
+            await window.db.collection('users').doc(patientUid).update({
+                allergies: allergies,
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+            }).catch(() => {});
+        }
 
         if (patientUid) {
             await window.createNotification({
@@ -2133,6 +2270,7 @@ function attachDoctorForms() {
             const type = document.getElementById('wiType')?.value || 'walk-in';
             const doctorId = document.getElementById('wiDoctor')?.value;
             const doctor = cachedDoctors.find(item => item.id === doctorId);
+            const allergies = document.getElementById('wiAllergies')?.value.trim() || '';
             const symptoms = document.getElementById('wiSymptoms')?.value.trim();
 
             if (!name || !phone || !doctor || (currentRole !== 'receptionist' && currentAccountRole !== 'admin')) {
@@ -2140,6 +2278,7 @@ function attachDoctorForms() {
                 return;
             }
 
+            const triage = runLocalTriage(symptoms, age, type);
             try {
                 await window.db.collection('appointments').add({
                     patientName: name,
@@ -2150,6 +2289,9 @@ function attachDoctorForms() {
                     doctorName: doctor.name,
                     createdByUid: sessionStorage.getItem('userUid') || auth.currentUser?.uid || '',
                     createdByRole: currentAccountRole || currentRole || 'receptionist',
+                    allergies: allergies,
+                    triageUrgency: triage.urgency,
+                    triageSummary: triage.summary,
                     symptoms: symptoms || 'Walk-in Consultation',
                     status: 'waiting',
                     date: getLocalDateString(),
@@ -2159,15 +2301,17 @@ function attachDoctorForms() {
 
                 await window.createNotification({
                     targetRole: 'doctor',
-                    title: '🚶 New Walk-in Patient',
+                    title: triage.urgency === 'urgent' ? '🚨 Urgent Walk-in Patient' : '🚶 New Walk-in Patient',
                     doctorId: doctor.id,
-                    message: `${name} has been added to the queue for Dr. ${doctor.name}.`,
+                    message: `${name} (${triage.urgency.toUpperCase()}) added to queue for Dr. ${doctor.name}.`,
                     type: 'walkin'
                 });
 
                 logActivity(sessionStorage.getItem('userUid'), `WALK_IN_REGISTER: ${name}`, currentAccountRole || 'receptionist');
-                showToast("Success", `Patient ${name} added to queue`, "success");
+                showToast("Success", `Patient ${name} added to queue (${triage.urgency.toUpperCase()})`, triage.urgency === 'urgent' ? 'warning' : 'success');
                 walkInForm.reset();
+                const triageBox = document.getElementById('docWalkInTriageOutput');
+                if (triageBox) triageBox.hidden = true;
                 switchTab('liveQueue');
             } catch (err) {
                 console.error("Doctor walk-in error:", err);
@@ -2271,6 +2415,7 @@ function loadPatientContext(userUid, profile) {
 
     if (unsubscribeAppointments) unsubscribeAppointments();
     if (unsubscribeRecords) unsubscribeRecords();
+    if (unsubscribeInvoices) unsubscribeInvoices();
     if (unsubscribePatientProfile) unsubscribePatientProfile();
     const recordSummary = document.getElementById('localRecordSummary');
     if (recordSummary) {
@@ -2298,6 +2443,15 @@ function loadPatientContext(userUid, profile) {
             renderPatientRecords(records);
         }, err => window.reportFirestoreError('medical_records', err));
 
+    unsubscribeInvoices = window.db.collection('invoices')
+        .where('patientUid', '==', userUid)
+        .onSnapshot(snapshot => {
+            const invoices = [];
+            snapshot.forEach(doc => invoices.push({ id: doc.id, ...doc.data() }));
+            cachedInvoices = invoices;
+            renderPatientInvoices(invoices);
+        }, err => console.warn('Patient invoices snapshot warning:', err));
+
     unsubscribePatientProfile = window.db.collection('users').doc(userUid).onSnapshot(snapshot => {
         if (!snapshot.exists) return;
         currentPatientContextData = { id: snapshot.id, ...snapshot.data() };
@@ -2312,6 +2466,7 @@ function updatePatientProfileDisplay(profile) {
         profAge: profile.age,
         profBlood: profile.bloodGroup,
         profAddress: profile.address,
+        profAllergies: profile.allergies,
         profNote: profile.notes
     };
     Object.entries(fields).forEach(([id, value]) => {
@@ -2484,9 +2639,15 @@ function renderPatientRecords(records) {
                 <div><span class="prescription-sheet-label">Record date</span><strong>${escapeHtml(r.date || 'Not recorded')}</strong></div>
             </div>
             <div class="prescription-sheet-section">
-                <div class="prescription-actions"><button class="btn btn-outline btn-sm" type="button" onclick="printPatientPrescription('${escapeHtml(r.id || 'record')}')">Print prescription</button></div>
+                <div class="prescription-actions">
+                    <button class="btn btn-outline btn-sm" type="button" onclick="downloadPrescriptionPdf('${escapeHtml(r.id || 'record')}')">📄 Download PDF</button>
+                    <button class="btn btn-outline btn-sm" type="button" onclick="sharePrescriptionWhatsApp('${escapeHtml(r.id || 'record')}')">📲 WhatsApp</button>
+                    <button class="btn btn-outline btn-sm" type="button" onclick="printPatientPrescription('${escapeHtml(r.id || 'record')}')">🖨️ Print</button>
+                </div>
                 <strong>Diagnosis:</strong> ${escapeHtml(r.diagnosis || 'General consultation')}
             </div>
+            ${r.allergies ? `<div class="prescription-sheet-section"><strong>Known allergies:</strong> ${escapeHtml(r.allergies)}</div>` : ''}
+            ${renderVitalsPills(r.vitals) ? `<div class="prescription-sheet-section"><strong>Recorded vitals</strong>${renderVitalsPills(r.vitals)}</div>` : ''}
             <div class="prescription-table-wrap">
                 ${r.medicines && r.medicines.length ? `
                     <table class="prescription-table">
@@ -2511,7 +2672,7 @@ function renderPatientRecords(records) {
     `).join('');
 }
 
-window.summarizePatientRecordsLocally = function () {
+window.summarizePatientRecordsLocally = async function () {
     const output = document.getElementById('localRecordSummary');
     if (!output) return;
     const records = [...cachedRecords].sort((left, right) => String(right.date || '').localeCompare(String(left.date || '')));
@@ -2522,7 +2683,7 @@ window.summarizePatientRecordsLocally = function () {
         return;
     }
     const heading = document.createElement('strong');
-    heading.textContent = `Local timeline overview · ${records.length} record${records.length === 1 ? '' : 's'}`;
+    heading.textContent = `Timeline overview · ${records.length} record${records.length === 1 ? '' : 's'}`;
     output.appendChild(heading);
     const overview = document.createElement('p');
     overview.textContent = `Most recent record date: ${records[0].date || 'not recorded'}.`;
@@ -2538,6 +2699,36 @@ window.summarizePatientRecordsLocally = function () {
     note.textContent = 'Generated in this browser from your records. This is a timeline, not a diagnosis or medical recommendation.';
     output.appendChild(note);
     output.hidden = false;
+
+    const aiSummary = await callClinicalAi('record_summary', {
+        records: records.slice(0, 10).map(r => ({
+            date: r.date || '',
+            diagnosis: r.diagnosis || 'Consultation',
+            medicinesCount: Array.isArray(r.medicines) ? r.medicines.length : 0,
+            tests: r.tests || ''
+        }))
+    });
+    if (aiSummary && aiSummary.overview) {
+        output.replaceChildren();
+        const aiHeading = document.createElement('strong');
+        aiHeading.textContent = `Timeline overview (${aiSummary.source === 'gemini' ? 'AI ✨ Gemini' : 'Local'}) · ${records.length} record${records.length === 1 ? '' : 's'}`;
+        output.appendChild(aiHeading);
+        const aiOv = document.createElement('p');
+        aiOv.textContent = aiSummary.overview;
+        output.appendChild(aiOv);
+        if (Array.isArray(aiSummary.highlights) && aiSummary.highlights.length) {
+            const aiList = document.createElement('ul');
+            aiSummary.highlights.forEach(text => {
+                const li = document.createElement('li');
+                li.textContent = text;
+                aiList.appendChild(li);
+            });
+            output.appendChild(aiList);
+        }
+        const aiNote = document.createElement('p');
+        aiNote.textContent = aiSummary.disclaimer || 'Timeline overview only — consult your doctor for clinical advice.';
+        output.appendChild(aiNote);
+    }
 };
 
 window.printPatientPrescription = function (recordId) {
@@ -2570,6 +2761,10 @@ window.openBookModal = function (docId, docName, docDept, docFee) {
     }
     const timeInput = document.getElementById('bookTime');
     if (timeInput) timeInput.value = '10:30';
+    ['bookTriageOutput', 'visitPrepOutput'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) { el.replaceChildren(); el.hidden = true; }
+    });
 
     openModal('bookModal');
 };
@@ -2618,6 +2813,7 @@ window.confirmBooking = async function () {
         const slotId = `${docId}_${date}_${time}`;
         const slotRef = window.db.collection('appointment_slots').doc(slotId);
         const patientName = bookingProfile?.name || user.displayName || 'Patient';
+        const triage = runLocalTriage(symptoms, bookingProfile?.age || '', 'online');
         await window.db.runTransaction(async transaction => {
             const slot = await transaction.get(slotRef);
             if (slot.exists) throw new Error('appointment-slot-taken');
@@ -2633,6 +2829,11 @@ window.confirmBooking = async function () {
                 patientUid: userUid,
                 patientName,
                 email: bookingProfile?.email || user.email || '',
+                phone: bookingProfile?.phone || '',
+                age: bookingProfile?.age || '',
+                allergies: bookingProfile?.allergies || '',
+                triageUrgency: triage.urgency,
+                triageSummary: triage.summary,
                 createdByUid: actorUid,
                 createdByRole: isAdminPatientView ? 'admin' : 'patient',
                 adminAssisted: isAdminPatientView,
@@ -2706,6 +2907,7 @@ function attachPatientForms() {
             const age = document.getElementById('profAge')?.value.trim();
             const blood = document.getElementById('profBlood')?.value;
             const address = document.getElementById('profAddress')?.value.trim();
+            const allergies = document.getElementById('profAllergies')?.value.trim() || '';
             const notes = document.getElementById('profNote')?.value.trim();
 
             try {
@@ -2715,6 +2917,7 @@ function attachPatientForms() {
                     age: age,
                     bloodGroup: blood,
                     address: address,
+                    allergies: allergies,
                     notes: notes,
                     updatedAt: firebase.firestore.FieldValue.serverTimestamp()
                 });
@@ -2835,3 +3038,765 @@ function getRoleBadgeClass(role) {
         default: return 'badge-secondary';
     }
 }
+
+// =============================================
+// 7. VITALS, ALLERGIES, CLINICAL AI, BILLING & PDF
+// =============================================
+
+function renderVitalsPills(vitals) {
+    if (!vitals || typeof vitals !== 'object') return '';
+    const pills = [
+        vitals.bp ? `BP: ${vitals.bp}` : '',
+        vitals.pulse ? `Pulse: ${vitals.pulse} bpm` : '',
+        vitals.temp ? `Temp: ${vitals.temp}°F` : '',
+        vitals.spo2 ? `SpO2: ${vitals.spo2}%` : '',
+        vitals.weight ? `Wt: ${vitals.weight} kg` : ''
+    ].filter(Boolean);
+    if (!pills.length) return '';
+    return `<div class="vitals-pill-row">${pills.map(p => `<span class="vital-pill">${escapeHtml(p)}</span>`).join('')}</div>`;
+}
+
+window.updatePrescAllergyBanner = function (value) {
+    const banner = document.getElementById('prescAllergyBanner');
+    const textEl = document.getElementById('prescAllergyText');
+    if (!banner || !textEl) return;
+    const cleaned = String(value || '').trim();
+    const isClear = !cleaned || ['none', 'nil', 'no known allergies', 'nka', 'na'].includes(cleaned.toLowerCase());
+    if (isClear) {
+        banner.classList.add('is-clear');
+        textEl.textContent = cleaned ? `${cleaned} (confirm with patient before prescribing)` : 'None recorded — confirm with patient before prescribing.';
+    } else {
+        banner.classList.remove('is-clear');
+        textEl.textContent = `${cleaned} — check drug-allergy compatibility before saving!`;
+    }
+};
+
+window.openVitalsModal = async function (apptId) {
+    const appt = cachedAppointments.find(a => a.id === apptId);
+    if (!appt) {
+        showToast('Appointment Not Found', 'Refresh and try again.', 'warning');
+        return;
+    }
+    if (document.getElementById('vitApptId')) document.getElementById('vitApptId').value = appt.id;
+    if (document.getElementById('vitPatientName')) document.getElementById('vitPatientName').textContent = appt.patientName || 'Patient';
+    const v = appt.vitals || {};
+    if (document.getElementById('vitBp')) document.getElementById('vitBp').value = v.bp || '';
+    if (document.getElementById('vitPulse')) document.getElementById('vitPulse').value = v.pulse || '';
+    if (document.getElementById('vitTemp')) document.getElementById('vitTemp').value = v.temp || '';
+    if (document.getElementById('vitSpo2')) document.getElementById('vitSpo2').value = v.spo2 || '';
+    if (document.getElementById('vitWeight')) document.getElementById('vitWeight').value = v.weight || '';
+
+    let allergies = appt.allergies || '';
+    if (!allergies && appt.patientUid) {
+        try {
+            const pDoc = await window.db.collection('users').doc(appt.patientUid).get();
+            if (pDoc.exists) allergies = pDoc.data()?.allergies || '';
+        } catch (_) { /* ignore */ }
+    }
+    if (document.getElementById('vitAllergies')) document.getElementById('vitAllergies').value = allergies;
+    openModal('vitalsModal');
+};
+
+window.saveVitals = async function () {
+    const apptId = document.getElementById('vitApptId')?.value;
+    if (!apptId) return;
+    const vitals = {
+        bp: document.getElementById('vitBp')?.value.trim() || '',
+        pulse: document.getElementById('vitPulse')?.value.trim() || '',
+        temp: document.getElementById('vitTemp')?.value.trim() || '',
+        spo2: document.getElementById('vitSpo2')?.value.trim() || '',
+        weight: document.getElementById('vitWeight')?.value.trim() || '',
+        recordedAt: new Date().toISOString()
+    };
+    const allergies = document.getElementById('vitAllergies')?.value.trim() || '';
+    try {
+        await window.db.collection('appointments').doc(apptId).update({
+            vitals,
+            allergies,
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+        logActivity(sessionStorage.getItem('userUid'), `RECORD_VITALS: ${apptId}`, currentAccountRole || currentRole || 'staff');
+        showToast('Vitals Saved', 'Patient vitals and allergy details updated.', 'success');
+        closeModal('vitalsModal');
+    } catch (err) {
+        console.error('Save vitals error:', err);
+        showToast('Error', 'Could not save vitals.', 'error');
+    }
+};
+
+async function callClinicalAi(action, payload) {
+    try {
+        const user = auth.currentUser;
+        if (!user) return null;
+        const token = await user.getIdToken();
+        const res = await fetch('/api/clinical-ai', {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ action, ...payload })
+        });
+        if (!res.ok) return null;
+        return await res.json();
+    } catch (_) {
+        return null;
+    }
+}
+
+function runLocalTriage(symptoms, age, appointmentType) {
+    const text = String(symptoms || '').trim();
+    const redFlags = [];
+    const checks = [
+        [/\b(chest pain|chest tightness|pressure in chest)\b/i, 'Possible acute cardiac symptom (chest pain/tightness)'],
+        [/\b(shortness of breath|difficulty breathing|can't breathe|cannot breathe|breathless)\b/i, 'Acute respiratory distress'],
+        [/\b(unconscious|fainted|passed out|unresponsive|seizure)\b/i, 'Altered consciousness or seizure'],
+        [/\b(stroke|face droop|slurred speech|one side weak)\b/i, 'Possible neurological emergency'],
+        [/\b(severe bleeding|vomiting blood|coughing blood)\b/i, 'Severe bleeding / hemorrhage'],
+        [/\b(anaphylaxis|swollen tongue|throat swelling|severe allergic)\b/i, 'Possible severe allergic reaction']
+    ];
+    checks.forEach(([regex, label]) => {
+        if (regex.test(text)) redFlags.push(label);
+    });
+    let urgency = (redFlags.length > 0 || appointmentType === 'emergency') ? 'urgent' : 'routine';
+    if (urgency === 'routine' && /\b(high fever|persistent vomiting|severe pain|dizziness|infection|injury)\b/i.test(text)) {
+        urgency = 'priority';
+    }
+    return {
+        urgency,
+        redFlags,
+        departmentHint: 'General Physician',
+        summary: redFlags.length
+            ? 'Potential red-flag symptoms detected. Prioritize immediate clinical evaluation.'
+            : urgency === 'priority'
+                ? 'Moderate symptoms noted; check vitals early in queue.'
+                : 'Standard outpatient triage based on reported concerns.',
+        source: 'local',
+        disclaimer: 'Intake triage aid only — not a medical diagnosis.'
+    };
+}
+
+function renderTriageBox(container, triage) {
+    if (!container || !triage) return;
+    container.replaceChildren();
+    const header = document.createElement('div');
+    header.style.display = 'flex';
+    header.style.alignItems = 'center';
+    header.style.gap = '8px';
+    header.style.marginBottom = '6px';
+
+    const badge = document.createElement('span');
+    badge.className = `triage-badge ${triage.urgency || 'routine'}`;
+    badge.textContent = `${(triage.urgency || 'routine').toUpperCase()} TRIAGE`;
+
+    const meta = document.createElement('small');
+    meta.textContent = `${triage.departmentHint || 'General'} · ${triage.source === 'gemini' ? 'AI ✨ Gemini' : 'Local rules'}`;
+
+    header.append(badge, meta);
+    container.appendChild(header);
+
+    const summary = document.createElement('p');
+    summary.textContent = triage.summary || '';
+    container.appendChild(summary);
+
+    if (Array.isArray(triage.redFlags) && triage.redFlags.length) {
+        const list = document.createElement('ul');
+        triage.redFlags.forEach(flag => {
+            const li = document.createElement('li');
+            li.textContent = `Red Flag: ${flag}`;
+            list.appendChild(li);
+        });
+        container.appendChild(list);
+    }
+    container.hidden = false;
+}
+
+window.runWalkInTriage = async function (outputId) {
+    const symptoms = document.getElementById('wiSymptoms')?.value.trim() || '';
+    const age = document.getElementById('wiAge')?.value.trim() || '';
+    const type = document.getElementById('wiType')?.value || 'walk-in';
+    const output = document.getElementById(outputId);
+    if (!output) return;
+    if (!symptoms) {
+        showToast('Enter Symptoms', 'Type patient symptoms before running triage.', 'info');
+        return;
+    }
+    const localResult = runLocalTriage(symptoms, age, type);
+    renderTriageBox(output, localResult);
+
+    const aiResult = await callClinicalAi('triage', { symptoms, age, appointmentType: type });
+    if (aiResult) renderTriageBox(output, aiResult);
+};
+
+window.draftSoapNoteWithAi = async function () {
+    const status = document.getElementById('symptomOrganizerStatus');
+    const notesField = document.getElementById('prescNotes');
+    if (!notesField) return;
+    if (status) status.textContent = 'Generating SOAP note draft...';
+
+    const payload = {
+        age: document.getElementById('prescPatientAge')?.textContent.trim() || '',
+        allergies: document.getElementById('prescAllergies')?.value.trim() || '',
+        symptoms: activePrescriptionSymptoms || '',
+        notes: notesField.value.trim(),
+        vitals: {
+            bp: document.getElementById('prescVitalBp')?.value.trim() || '',
+            pulse: document.getElementById('prescVitalPulse')?.value.trim() || '',
+            temp: document.getElementById('prescVitalTemp')?.value.trim() || '',
+            spo2: document.getElementById('prescVitalSpo2')?.value.trim() || '',
+            weight: document.getElementById('prescVitalWeight')?.value.trim() || ''
+        }
+    };
+
+    const ai = await callClinicalAi('soap_draft', payload);
+    const draft = ai || {
+        subjective: payload.symptoms ? `Patient reports: ${payload.symptoms}.` : 'Outpatient follow-up / consultation.',
+        objective: Object.values(payload.vitals).some(Boolean)
+            ? `Vitals — ${[payload.vitals.bp && `BP ${payload.vitals.bp}`, payload.vitals.pulse && `Pulse ${payload.vitals.pulse}`, payload.vitals.temp && `Temp ${payload.vitals.temp}°F`, payload.vitals.spo2 && `SpO2 ${payload.vitals.spo2}%`, payload.vitals.weight && `Wt ${payload.vitals.weight} kg`].filter(Boolean).join(', ')}.`
+            : 'Vitals and physical exam findings to be documented by clinician.',
+        assessmentDraft: 'Clinician evaluation in progress.',
+        planDraft: payload.allergies ? `Allergy status noted (${payload.allergies}). Confirm regimen and follow-up.` : 'Confirm diagnosis, medication plan, and follow-up precautions.',
+        source: 'local'
+    };
+
+    const soapBlock = [
+        `[SOAP Draft — ${draft.source === 'gemini' ? 'AI ✨ Gemini' : 'Local'} | Doctor review required]`,
+        `S: ${draft.subjective}`,
+        `O: ${draft.objective}`,
+        `A: ${draft.assessmentDraft}`,
+        `P: ${draft.planDraft}`
+    ].join('\n');
+
+    notesField.value = notesField.value.trim() ? `${notesField.value.trim()}\n\n${soapBlock}` : soapBlock;
+    if (status) status.textContent = `${draft.source === 'gemini' ? 'AI ✨ Gemini' : 'Local'} SOAP draft inserted. Review and edit before saving.`;
+};
+
+function runLocalRxSafetyChecks(allergiesText, diagnosis, medicines) {
+    const alerts = [];
+    const completenessWarnings = [];
+    const allergiesLower = String(allergiesText || '').toLowerCase().trim();
+    if (!diagnosis) completenessWarnings.push('Diagnosis field is blank.');
+    if (!medicines.length) completenessWarnings.push('No medicine name entered; confirm whether intentional.');
+
+    const seen = new Set();
+    let nsaidCount = 0;
+    const nsaidKeys = ['ibuprofen', 'naproxen', 'diclofenac', 'aspirin'];
+    const betaLactams = ['amoxicillin', 'ampicillin', 'cefixime', 'cefuroxime', 'cephalexin', 'penicillin'];
+
+    medicines.forEach((m, idx) => {
+        const lower = m.name.toLowerCase();
+        const missing = [
+            ['strength', m.strength],
+            ['dose', m.dosage],
+            ['frequency', m.frequency],
+            ['route', m.route],
+            ['duration', m.days]
+        ].filter(([, val]) => !val).map(([label]) => label);
+        if (missing.length) completenessWarnings.push(`Medicine ${idx + 1} (${m.name}): missing ${missing.join(', ')}.`);
+        if (seen.has(lower)) alerts.push(`Duplicate medicine entry: ${m.name}.`);
+        seen.add(lower);
+        if (nsaidKeys.some(k => lower.includes(k))) nsaidCount++;
+        if (allergiesLower && !['none', 'nil', 'no known allergies', 'nka', 'na'].includes(allergiesLower)) {
+            if (allergiesLower.includes(lower) || lower.split(/\s+/).some(t => t.length > 3 && allergiesLower.includes(t))) {
+                alerts.push(`ALLERGY CONFLICT: Patient allergy "${allergiesText}" matches "${m.name}".`);
+            }
+            if ((allergiesLower.includes('penicillin') || allergiesLower.includes('amoxicillin')) && betaLactams.some(b => lower.includes(b))) {
+                alerts.push(`ALLERGY CAUTION: Penicillin/beta-lactam sensitivity with "${m.name}".`);
+            }
+            if (allergiesLower.includes('nsaid') && nsaidKeys.some(k => lower.includes(k))) {
+                alerts.push(`ALLERGY CONFLICT: NSAID sensitivity recorded with "${m.name}".`);
+            }
+        }
+    });
+    if (nsaidCount > 1) alerts.push('Multiple NSAIDs prescribed together — verify clinical necessity.');
+    return { alerts, completenessWarnings };
+}
+
+function renderRxSafetyOutput(output, result) {
+    output.replaceChildren();
+    output.className = `ai-helper-output prescription-review-output ai-safety-box risk-${result.riskLevel || 'low'}`;
+
+    const heading = document.createElement('strong');
+    const sourceText = result.source === 'gemini+rules' ? 'AI ✨ Gemini + Safety Rules' : 'Safety & Completeness Check';
+    heading.textContent = `${sourceText} · Risk: ${(result.riskLevel || 'low').toUpperCase()}`;
+    output.appendChild(heading);
+
+    const allItems = [...(result.alerts || []), ...(result.completenessWarnings || [])];
+    const list = document.createElement('ul');
+    (allItems.length ? allItems : ['No drug-allergy conflicts or blank required fields detected.']).forEach(text => {
+        const li = document.createElement('li');
+        li.textContent = text;
+        list.appendChild(li);
+    });
+    output.appendChild(list);
+
+    const note = document.createElement('p');
+    note.textContent = result.disclaimer || 'Clinical decision support only — clinician review is required.';
+    output.appendChild(note);
+    output.hidden = false;
+}
+
+// =============================================
+// 7.1 BILLING & INVOICES MODULE
+// =============================================
+
+function updateBillingStats(invoices) {
+    const totalBilled = invoices.reduce((sum, inv) => sum + (Number(inv.totalAmount) || 0), 0);
+    const collected = invoices.filter(i => i.paymentStatus === 'paid').reduce((sum, i) => sum + (Number(i.totalAmount) || 0), 0);
+    const pending = invoices.filter(i => i.paymentStatus === 'unpaid' || i.paymentStatus === 'partial').reduce((sum, i) => sum + (Number(i.totalAmount) || 0), 0);
+    const today = getLocalDateString();
+    const todayCollected = invoices.filter(i => i.paymentStatus === 'paid' && i.date === today).reduce((sum, i) => sum + (Number(i.totalAmount) || 0), 0);
+
+    if (document.getElementById('billStatTotal')) document.getElementById('billStatTotal').textContent = `₹${totalBilled.toFixed(0)}`;
+    if (document.getElementById('billStatCollected')) document.getElementById('billStatCollected').textContent = `₹${collected.toFixed(0)}`;
+    if (document.getElementById('billStatPending')) document.getElementById('billStatPending').textContent = `₹${pending.toFixed(0)}`;
+    if (document.getElementById('billStatToday')) document.getElementById('billStatToday').textContent = `₹${todayCollected.toFixed(0)}`;
+}
+
+function renderBillingInvoices(invoices) {
+    const body = document.getElementById('billingInvoicesBody');
+    if (!body) return;
+    if (!invoices || !invoices.length) {
+        body.innerHTML = `<tr><td colspan="7" class="empty-state" style="padding:40px;"><span class="empty-state-text">No invoices generated yet.</span></td></tr>`;
+        return;
+    }
+
+    const sorted = [...invoices].sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+    body.innerHTML = sorted.map(inv => {
+        const status = (inv.paymentStatus || 'unpaid').toLowerCase();
+        const badgeClass = status === 'paid' ? 'badge-green' : status === 'waived' ? 'badge-blue' : 'badge-amber';
+        return `
+            <tr data-status="${escapeHtml(status)}">
+                <td><strong>${escapeHtml(inv.invoiceNumber || inv.id.slice(0, 8))}</strong></td>
+                <td>${escapeHtml(inv.patientName || 'Patient')}${inv.patientPhone ? `<br><small style="color:var(--text-muted);">${escapeHtml(inv.patientPhone)}</small>` : ''}</td>
+                <td>Dr. ${escapeHtml(inv.doctorName || 'Doctor')}</td>
+                <td>${escapeHtml(inv.date || '—')}</td>
+                <td><strong>₹${Number(inv.totalAmount || 0).toFixed(2)}</strong></td>
+                <td><span class="badge ${badgeClass}">${escapeHtml(status.toUpperCase())}</span>${inv.paymentMethod ? ` <small>(${escapeHtml(inv.paymentMethod)})</small>` : ''}</td>
+                <td>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                        ${status !== 'paid' && (currentAccountRole === 'admin' || currentRole === 'receptionist') ? `<button class="btn btn-success btn-xs" onclick="markInvoicePaid('${escapeHtml(inv.id)}')">✓ Mark Paid</button>` : ''}
+                        <button class="btn btn-outline btn-xs" onclick="downloadInvoicePdf('${escapeHtml(inv.id)}')">📄 PDF</button>
+                    </div>
+                </td>
+            </tr>
+        `;
+    }).join('');
+}
+
+function renderPatientInvoices(invoices) {
+    const container = document.getElementById('patientBillsList');
+    if (!container) return;
+    if (!invoices || !invoices.length) {
+        container.innerHTML = `<div class="empty-state" style="padding:60px;"><span class="empty-state-icon">💳</span><span class="empty-state-title">No invoices yet</span><span class="empty-state-text">Clinic consultation and test bills will appear here</span></div>`;
+        return;
+    }
+    const sorted = [...invoices].sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+    container.innerHTML = sorted.map(inv => {
+        const status = (inv.paymentStatus || 'unpaid').toLowerCase();
+        const badgeClass = status === 'paid' ? 'badge-green' : status === 'waived' ? 'badge-blue' : 'badge-amber';
+        const items = Array.isArray(inv.items) ? inv.items : [];
+        return `
+            <article class="prescription-sheet">
+                <header class="prescription-sheet-header">
+                    <div>
+                        <span class="prescription-sheet-label">${escapeHtml(inv.clinicName || 'Ayuker Clinic')} · Invoice ${escapeHtml(inv.invoiceNumber || inv.id.slice(0, 8))}</span>
+                        <h3 style="font-size:18px;font-weight:800;">Total: ₹${Number(inv.totalAmount || 0).toFixed(2)}</h3>
+                    </div>
+                    <span class="badge ${badgeClass}">${escapeHtml(status.toUpperCase())}</span>
+                </header>
+                <div class="prescription-sheet-meta">
+                    <div><span class="prescription-sheet-label">Date</span><strong>${escapeHtml(inv.date || '—')}</strong></div>
+                    <div><span class="prescription-sheet-label">Doctor</span><strong>Dr. ${escapeHtml(inv.doctorName || 'Doctor')}</strong></div>
+                    <div><span class="prescription-sheet-label">Method</span><strong>${escapeHtml((inv.paymentMethod || 'Pending').toUpperCase())}</strong></div>
+                </div>
+                <div class="prescription-table-wrap">
+                    <table class="prescription-table">
+                        <thead><tr><th>Item</th><th>Qty</th><th>Unit Price</th><th>Amount</th></tr></thead>
+                        <tbody>${items.map(it => `<tr><td>${escapeHtml(it.label || 'Service')}</td><td>${Number(it.qty || 1)}</td><td>₹${Number(it.unitPrice || 0).toFixed(2)}</td><td>₹${Number(it.total || 0).toFixed(2)}</td></tr>`).join('')}</tbody>
+                    </table>
+                </div>
+                <div class="prescription-sheet-section">
+                    <div class="prescription-actions">
+                        <button class="btn btn-outline btn-sm" type="button" onclick="downloadInvoicePdf('${escapeHtml(inv.id)}')">📄 Download Receipt PDF</button>
+                    </div>
+                </div>
+            </article>
+        `;
+    }).join('');
+}
+
+window.openInvoiceModal = function (apptId = '') {
+    const select = document.getElementById('invApptSelect');
+    if (select) {
+        select.innerHTML = '<option value="">Manual / Custom Invoice</option>' +
+            cachedAppointments.slice(0, 50).map(a =>
+                `<option value="${escapeHtml(a.id)}">${escapeHtml(a.patientName || 'Patient')} · Dr. ${escapeHtml(a.doctorName || '')} (${escapeHtml(a.date || '')})</option>`
+            ).join('');
+        select.value = apptId || '';
+    }
+    const list = document.getElementById('invoiceItemsList');
+    if (list) list.innerHTML = '';
+    if (document.getElementById('invDiscount')) document.getElementById('invDiscount').value = '0';
+    if (document.getElementById('invTaxPercent')) document.getElementById('invTaxPercent').value = '0';
+    if (document.getElementById('invPayStatus')) document.getElementById('invPayStatus').value = 'unpaid';
+    if (document.getElementById('invPayMethod')) document.getElementById('invPayMethod').value = '';
+
+    if (apptId) {
+        prefillInvoiceFromAppointment(apptId);
+    } else {
+        if (document.getElementById('invApptId')) document.getElementById('invApptId').value = '';
+        if (document.getElementById('invPatientUid')) document.getElementById('invPatientUid').value = '';
+        if (document.getElementById('invDoctorId')) document.getElementById('invDoctorId').value = '';
+        if (document.getElementById('invDoctorName')) document.getElementById('invDoctorName').value = '';
+        if (document.getElementById('invPatientName')) document.getElementById('invPatientName').value = '';
+        if (document.getElementById('invPatientPhone')) document.getElementById('invPatientPhone').value = '';
+        addInvoiceItemRow('Consultation Fee', 1, Number(clinicSettingsCache?.consultationFee) || 500);
+    }
+    openModal('invoiceModal');
+};
+
+window.prefillInvoiceFromAppointment = function (apptId) {
+    const list = document.getElementById('invoiceItemsList');
+    if (list) list.innerHTML = '';
+    const appt = cachedAppointments.find(a => a.id === apptId);
+    if (!appt) {
+        addInvoiceItemRow('Consultation Fee', 1, Number(clinicSettingsCache?.consultationFee) || 500);
+        return;
+    }
+    const doctor = cachedDoctors.find(d => d.id === appt.doctorId);
+    const fee = Number(doctor?.fee || clinicSettingsCache?.consultationFee) || 500;
+    if (document.getElementById('invApptId')) document.getElementById('invApptId').value = appt.id;
+    if (document.getElementById('invPatientUid')) document.getElementById('invPatientUid').value = appt.patientUid || '';
+    if (document.getElementById('invDoctorId')) document.getElementById('invDoctorId').value = appt.doctorId || '';
+    if (document.getElementById('invDoctorName')) document.getElementById('invDoctorName').value = appt.doctorName || '';
+    if (document.getElementById('invPatientName')) document.getElementById('invPatientName').value = appt.patientName || '';
+    if (document.getElementById('invPatientPhone')) document.getElementById('invPatientPhone').value = appt.phone || '';
+    addInvoiceItemRow('OPD Consultation Fee', 1, fee);
+};
+
+window.addInvoiceItemRow = function (label = '', qty = 1, price = 0) {
+    const list = document.getElementById('invoiceItemsList');
+    if (!list) return;
+    const row = document.createElement('div');
+    row.className = 'invoice-item-row';
+    row.innerHTML = `
+        <input type="text" class="form-input inv-item-label" placeholder="Service / Test / Medicine" value="${escapeHtml(label)}" required>
+        <input type="number" class="form-input inv-item-qty" min="1" value="${Number(qty) || 1}" oninput="recalculateInvoiceTotal()">
+        <input type="number" class="form-input inv-item-price" min="0" value="${Number(price) || 0}" oninput="recalculateInvoiceTotal()">
+        <button type="button" class="btn btn-ghost btn-xs" onclick="this.parentElement.remove(); recalculateInvoiceTotal();">✕</button>
+    `;
+    list.appendChild(row);
+    recalculateInvoiceTotal();
+};
+
+window.recalculateInvoiceTotal = function () {
+    const rows = document.querySelectorAll('#invoiceItemsList .invoice-item-row');
+    let subtotal = 0;
+    rows.forEach(r => {
+        const qty = Math.max(1, Number(r.querySelector('.inv-item-qty')?.value) || 1);
+        const price = Math.max(0, Number(r.querySelector('.inv-item-price')?.value) || 0);
+        subtotal += qty * price;
+    });
+    const discount = Math.max(0, Number(document.getElementById('invDiscount')?.value) || 0);
+    const taxPercent = Math.max(0, Number(document.getElementById('invTaxPercent')?.value) || 0);
+    const taxable = Math.max(0, subtotal - discount);
+    const taxAmount = taxable * (taxPercent / 100);
+    const total = Math.max(0, taxable + taxAmount);
+    const display = document.getElementById('invGrandTotalDisplay');
+    if (display) display.textContent = `₹${total.toFixed(2)}`;
+    return { subtotal, discount, taxPercent, taxAmount, total };
+};
+
+window.saveInvoice = async function () {
+    const patientName = document.getElementById('invPatientName')?.value.trim();
+    if (!patientName) {
+        showToast('Validation Error', 'Patient name is required.', 'warning');
+        return;
+    }
+    const items = [...document.querySelectorAll('#invoiceItemsList .invoice-item-row')]
+        .map(r => {
+            const label = r.querySelector('.inv-item-label')?.value.trim();
+            const qty = Math.max(1, Number(r.querySelector('.inv-item-qty')?.value) || 1);
+            const unitPrice = Math.max(0, Number(r.querySelector('.inv-item-price')?.value) || 0);
+            return label ? { label, qty, unitPrice, total: qty * unitPrice } : null;
+        })
+        .filter(Boolean);
+
+    if (!items.length) {
+        showToast('Validation Error', 'Add at least one billable item.', 'warning');
+        return;
+    }
+
+    const totals = recalculateInvoiceTotal();
+    const patientUid = document.getElementById('invPatientUid')?.value || '';
+    const doctorId = document.getElementById('invDoctorId')?.value || (currentRole === 'doctor' ? auth.currentUser?.uid : '');
+    const doctorName = document.getElementById('invDoctorName')?.value.trim() || currentUserData?.name || 'Doctor';
+    const paymentStatus = document.getElementById('invPayStatus')?.value || 'unpaid';
+    const paymentMethod = document.getElementById('invPayMethod')?.value || '';
+    const invoiceNumber = `INV-${getLocalDateString().replace(/-/g, '')}-${Math.floor(1000 + Math.random() * 9000)}`;
+
+    try {
+        await window.db.collection('invoices').add({
+            invoiceNumber,
+            clinicName: clinicSettingsCache?.clinicName || 'Ayuker Clinic',
+            appointmentId: document.getElementById('invApptId')?.value || '',
+            patientUid,
+            patientName,
+            patientPhone: document.getElementById('invPatientPhone')?.value.trim() || '',
+            doctorId,
+            doctorName,
+            items,
+            subtotal: totals.subtotal,
+            discount: totals.discount,
+            taxPercent: totals.taxPercent,
+            taxAmount: totals.taxAmount,
+            totalAmount: totals.total,
+            paymentStatus,
+            paymentMethod,
+            date: getLocalDateString(),
+            createdByUid: auth.currentUser?.uid || '',
+            createdByRole: currentAccountRole || currentRole || 'staff',
+            createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+
+        if (patientUid) {
+            await window.createNotification({
+                userId: patientUid,
+                patientUid,
+                doctorId,
+                targetRole: 'patient',
+                title: '💳 New Clinic Invoice',
+                message: `Invoice ${invoiceNumber} for ₹${totals.total.toFixed(2)} (${paymentStatus.toUpperCase()}) has been generated.`,
+                type: 'billing'
+            });
+        }
+        logActivity(sessionStorage.getItem('userUid'), `CREATE_INVOICE: ${invoiceNumber} (₹${totals.total.toFixed(2)})`, currentAccountRole || currentRole || 'staff');
+        showToast('Invoice Saved', `${invoiceNumber} created for ₹${totals.total.toFixed(2)}.`, 'success');
+        closeModal('invoiceModal');
+    } catch (err) {
+        console.error('Save invoice error:', err);
+        showToast('Error', 'Could not save invoice.', 'error');
+    }
+};
+
+window.markInvoicePaid = async function (invoiceId) {
+    const method = prompt('Enter payment method (cash / upi / card / online):', 'upi');
+    if (method === null) return;
+    try {
+        await window.db.collection('invoices').doc(invoiceId).update({
+            paymentStatus: 'paid',
+            paymentMethod: method.trim().toLowerCase() || 'cash',
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+        logActivity(sessionStorage.getItem('userUid'), `MARK_INVOICE_PAID: ${invoiceId}`, currentAccountRole || currentRole || 'staff');
+        showToast('Payment Recorded', 'Invoice marked as PAID.', 'success');
+    } catch (err) {
+        showToast('Error', 'Could not update payment status.', 'error');
+    }
+};
+
+window.filterInvoices = function () {
+    const q = (document.getElementById('billSearch')?.value || '').toLowerCase();
+    const status = (document.getElementById('billStatusFilter')?.value || '').toLowerCase();
+    document.querySelectorAll('#billingInvoicesBody tr').forEach(row => {
+        const text = row.textContent.toLowerCase();
+        const rowStatus = (row.dataset.status || '').toLowerCase();
+        row.style.display = ((!q || text.includes(q)) && (!status || rowStatus === status)) ? '' : 'none';
+    });
+};
+
+// =============================================
+// 7.2 DIRECT PDF GENERATION & WHATSAPP SHARING
+// =============================================
+
+window.downloadPrescriptionPdf = function (recordId) {
+    const record = cachedRecords.find(r => r.id === recordId);
+    if (!record) {
+        showToast('Record Not Found', 'Refresh and try again.', 'warning');
+        return;
+    }
+    if (!window.jspdf?.jsPDF) {
+        showToast('PDF Fallback', 'Opening print dialog to save as PDF.', 'info');
+        printPatientPrescription(recordId);
+        return;
+    }
+
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+    const pageW = doc.internal.pageSize.getWidth();
+    let y = 50;
+
+    doc.setFillColor(15, 47, 38);
+    doc.rect(0, 0, pageW, 88, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(18);
+    doc.text(String(record.clinicName || 'Ayuker Clinic'), 42, 40);
+    doc.setFontSize(10);
+    doc.text('DIGITAL PRESCRIPTION', 42, 60);
+    doc.text(`Date: ${record.date || ''}`, pageW - 140, 60);
+
+    y = 116;
+    doc.setTextColor(20, 30, 35);
+    doc.setFontSize(11);
+    doc.text(`Patient: ${record.patientName || 'Patient'}`, 42, y);
+    doc.text(`Doctor: Dr. ${record.doctorName || 'Doctor'}`, 320, y);
+    y += 20;
+    doc.text(`Diagnosis: ${record.diagnosis || 'Consultation'}`, 42, y);
+    if (record.allergies) {
+        y += 18;
+        doc.setTextColor(180, 30, 30);
+        doc.text(`Allergies: ${record.allergies}`, 42, y);
+        doc.setTextColor(20, 30, 35);
+    }
+    const vitalsParts = record.vitals ? [
+        record.vitals.bp && `BP ${record.vitals.bp}`,
+        record.vitals.pulse && `Pulse ${record.vitals.pulse} bpm`,
+        record.vitals.temp && `Temp ${record.vitals.temp} F`,
+        record.vitals.spo2 && `SpO2 ${record.vitals.spo2}%`,
+        record.vitals.weight && `Wt ${record.vitals.weight} kg`
+    ].filter(Boolean) : [];
+    if (vitalsParts.length) {
+        y += 18;
+        doc.setFontSize(10);
+        doc.text(`Vitals: ${vitalsParts.join(' | ')}`, 42, y);
+    }
+
+    y += 26;
+    doc.setFontSize(12);
+    doc.text('Medications', 42, y);
+    y += 16;
+    doc.setFontSize(10);
+    const meds = Array.isArray(record.medicines) ? record.medicines : [];
+    if (!meds.length) {
+        doc.text('No medicines recorded.', 42, y);
+        y += 16;
+    } else {
+        meds.forEach((m, idx) => {
+            if (y > 760) { doc.addPage(); y = 50; }
+            const title = `${idx + 1}. ${m.name || ''}${m.strength ? ` (${m.strength})` : ''}`;
+            const details = [m.dosage, m.frequency, m.timing, m.days ? `${m.days} days` : '', m.route].filter(Boolean).join(' | ');
+            doc.text(title, 42, y);
+            y += 14;
+            if (details) {
+                doc.setTextColor(80, 90, 100);
+                doc.text(`   ${details}`, 42, y);
+                doc.setTextColor(20, 30, 35);
+                y += 14;
+            }
+            if (m.instructions) {
+                const wrapped = doc.splitTextToSize(`   Note: ${m.instructions}`, pageW - 90);
+                doc.text(wrapped, 42, y);
+                y += wrapped.length * 13;
+            }
+            y += 4;
+        });
+    }
+
+    if (record.tests) {
+        y += 12;
+        const wrappedTests = doc.splitTextToSize(`Recommended Tests: ${record.tests}`, pageW - 84);
+        doc.text(wrappedTests, 42, y);
+        y += wrappedTests.length * 14;
+    }
+    if (record.notes) {
+        y += 12;
+        const wrappedNotes = doc.splitTextToSize(`Instructions / Notes: ${record.notes}`, pageW - 84);
+        doc.text(wrappedNotes, 42, y);
+    }
+
+    const safeName = String(record.patientName || 'patient').replace(/[^a-z0-9_-]/gi, '_');
+    doc.save(`Prescription_${safeName}_${record.date || 'visit'}.pdf`);
+    showToast('PDF Downloaded', 'Prescription PDF saved to your device.', 'success');
+};
+
+window.sharePrescriptionWhatsApp = function (recordId) {
+    const record = cachedRecords.find(r => r.id === recordId);
+    if (!record) return;
+    const meds = (Array.isArray(record.medicines) ? record.medicines : []).map((m, i) =>
+        `${i + 1}. ${m.name}${m.strength ? ` ${m.strength}` : ''} — ${[m.dosage, m.frequency, m.timing, m.days ? `${m.days} days` : ''].filter(Boolean).join(', ')}`
+    );
+    const lines = [
+        `*${record.clinicName || 'Ayuker Clinic'} — Digital Prescription*`,
+        `Patient: ${record.patientName || 'Patient'}`,
+        `Doctor: Dr. ${record.doctorName || 'Doctor'}`,
+        `Date: ${record.date || ''}`,
+        `Diagnosis: ${record.diagnosis || 'Consultation'}`,
+        meds.length ? `\n*Medicines:*\n${meds.join('\n')}` : '',
+        record.tests ? `\n*Recommended Tests:* ${record.tests}` : '',
+        record.notes ? `\n*Notes:* ${record.notes}` : ''
+    ].filter(Boolean).join('\n');
+
+    window.open(`https://wa.me/?text=${encodeURIComponent(lines)}`, '_blank', 'noopener');
+};
+
+window.downloadInvoicePdf = function (invoiceId) {
+    const inv = cachedInvoices.find(i => i.id === invoiceId);
+    if (!inv) {
+        showToast('Invoice Not Found', 'Refresh and try again.', 'warning');
+        return;
+    }
+    if (!window.jspdf?.jsPDF) {
+        showToast('PDF Unavailable', 'jsPDF could not load; check internet connection.', 'warning');
+        return;
+    }
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+    const pageW = doc.internal.pageSize.getWidth();
+
+    doc.setFillColor(12, 108, 242);
+    doc.rect(0, 0, pageW, 84, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(18);
+    doc.text(String(inv.clinicName || 'Ayuker Clinic'), 42, 40);
+    doc.setFontSize(10);
+    doc.text(`INVOICE: ${inv.invoiceNumber || inv.id}`, 42, 60);
+    doc.text(`Date: ${inv.date || ''}`, pageW - 140, 60);
+
+    let y = 114;
+    doc.setTextColor(20, 30, 35);
+    doc.setFontSize(11);
+    doc.text(`Patient: ${inv.patientName || 'Patient'}`, 42, y);
+    doc.text(`Status: ${String(inv.paymentStatus || 'unpaid').toUpperCase()}`, 340, y);
+    y += 18;
+    doc.text(`Doctor: Dr. ${inv.doctorName || 'Doctor'}`, 42, y);
+    if (inv.paymentMethod) doc.text(`Method: ${String(inv.paymentMethod).toUpperCase()}`, 340, y);
+
+    y += 28;
+    doc.setFontSize(10);
+    doc.text('Description', 42, y);
+    doc.text('Qty', 340, y);
+    doc.text('Rate', 400, y);
+    doc.text('Amount', 480, y);
+    y += 8;
+    doc.line(42, y, pageW - 42, y);
+    y += 16;
+
+    (inv.items || []).forEach(it => {
+        doc.text(String(it.label || 'Service'), 42, y);
+        doc.text(String(it.qty || 1), 340, y);
+        doc.text(`Rs.${Number(it.unitPrice || 0).toFixed(2)}`, 400, y);
+        doc.text(`Rs.${Number(it.total || 0).toFixed(2)}`, 480, y);
+        y += 18;
+    });
+
+    y += 10;
+    doc.line(320, y, pageW - 42, y);
+    y += 18;
+    doc.text(`Subtotal: Rs.${Number(inv.subtotal || 0).toFixed(2)}`, 360, y);
+    y += 15;
+    if (Number(inv.discount) > 0) {
+        doc.text(`Discount: -Rs.${Number(inv.discount).toFixed(2)}`, 360, y);
+        y += 15;
+    }
+    if (Number(inv.taxAmount) > 0) {
+        doc.text(`Tax (${inv.taxPercent || 0}%): Rs.${Number(inv.taxAmount).toFixed(2)}`, 360, y);
+        y += 15;
+    }
+    doc.setFontSize(12);
+    doc.text(`Grand Total: Rs.${Number(inv.totalAmount || 0).toFixed(2)}`, 360, y);
+
+    doc.save(`${inv.invoiceNumber || 'Invoice'}.pdf`);
+    showToast('Receipt Downloaded', 'Invoice PDF saved to your device.', 'success');
+};

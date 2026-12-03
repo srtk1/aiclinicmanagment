@@ -48,6 +48,9 @@
             <button class="sidebar-item" onclick="switchTab('walkIn')">
                 <span class="icon">🚶</span> Walk-in Registration
             </button>
+            <button class="sidebar-item" onclick="switchTab('billing')">
+                <span class="icon">💳</span> Billing & Invoices
+            </button>
 
             <div class="sidebar-section-title">Insights</div>
             <button class="sidebar-item" onclick="switchTab('analytics')">
@@ -351,11 +354,94 @@
                                 </select>
                             </div>
                             <div class="form-group">
+                                <label class="form-label">Known Allergies (if any)</label>
+                                <input type="text" id="wiAllergies" class="form-input" placeholder="e.g. Penicillin, Sulfa, Dust (or None)">
+                            </div>
+                            <div class="form-group">
                                 <label class="form-label">Symptoms / Reason</label>
                                 <textarea id="wiSymptoms" class="form-textarea" placeholder="Describe symptoms or reason for visit"></textarea>
+                                <button class="btn btn-outline btn-xs ai-helper-button" type="button" onclick="runWalkInTriage('adminWalkInTriageOutput')">AI ✨ Check Triage & Red Flags</button>
+                                <div id="adminWalkInTriageOutput" class="ai-helper-output" role="status" hidden></div>
                             </div>
                             <button type="submit" class="btn btn-success" style="width:100%;">Register & Add to Queue</button>
                         </form>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB: BILLING & INVOICES -->
+            <div id="tab-billing" class="tab-content">
+                <div class="stat-cards" style="margin-bottom:20px;">
+                    <div class="stat-card animate-in">
+                        <div class="stat-card-icon blue">🧾</div>
+                        <div class="stat-card-info">
+                            <div class="stat-card-label">Total Billed</div>
+                            <div class="stat-card-value" id="billStatTotal">₹0</div>
+                        </div>
+                    </div>
+                    <div class="stat-card animate-in">
+                        <div class="stat-card-icon green">💰</div>
+                        <div class="stat-card-info">
+                            <div class="stat-card-label">Collected</div>
+                            <div class="stat-card-value" id="billStatCollected">₹0</div>
+                        </div>
+                    </div>
+                    <div class="stat-card animate-in">
+                        <div class="stat-card-icon amber">⏳</div>
+                        <div class="stat-card-info">
+                            <div class="stat-card-label">Pending Dues</div>
+                            <div class="stat-card-value" id="billStatPending">₹0</div>
+                        </div>
+                    </div>
+                    <div class="stat-card animate-in">
+                        <div class="stat-card-icon violet">📅</div>
+                        <div class="stat-card-info">
+                            <div class="stat-card-label">Today's Collection</div>
+                            <div class="stat-card-value" id="billStatToday">₹0</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="filter-bar" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+                    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;flex:1;">
+                        <div class="search-box">
+                            <span class="search-icon">🔍</span>
+                            <input type="text" id="billSearch" placeholder="Search invoice, patient, doctor..." oninput="filterInvoices()">
+                        </div>
+                        <select class="filter-select" id="billStatusFilter" onchange="filterInvoices()">
+                            <option value="">All Payment Status</option>
+                            <option value="paid">Paid</option>
+                            <option value="unpaid">Unpaid</option>
+                            <option value="partial">Partial</option>
+                            <option value="waived">Waived</option>
+                        </select>
+                    </div>
+                    <div style="display:flex;gap:8px;">
+                        <button class="btn btn-outline btn-sm" onclick="exportCSV('invoices')">📥 Export CSV</button>
+                        <button class="btn btn-primary btn-sm" onclick="openInvoiceModal()">+ Create Invoice</button>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-body" style="padding:0;">
+                        <div class="table-wrapper">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Invoice #</th>
+                                        <th>Patient</th>
+                                        <th>Doctor</th>
+                                        <th>Date</th>
+                                        <th>Total</th>
+                                        <th>Status</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="billingInvoicesBody">
+                                    <tr><td colspan="7" class="empty-state" style="padding:40px;"><span class="empty-state-text">Loading invoices...</span></td></tr>
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -722,6 +808,87 @@
     </div>
 </div>
 
+<!-- Create Invoice Modal -->
+<div class="modal-overlay" id="invoiceModal">
+    <div class="modal modal-lg">
+        <div class="modal-header">
+            <h3 class="modal-title">💳 Create / Edit Clinic Invoice</h3>
+            <button class="modal-close" onclick="closeModal('invoiceModal')">✕</button>
+        </div>
+        <div class="modal-body">
+            <form id="invoiceForm">
+                <input type="hidden" id="invApptId">
+                <input type="hidden" id="invPatientUid">
+                <input type="hidden" id="invDoctorId">
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label">Select Appointment (Optional)</label>
+                        <select id="invApptSelect" class="form-select" onchange="prefillInvoiceFromAppointment(this.value)">
+                            <option value="">Manual / Custom Invoice</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Doctor Name</label>
+                        <input type="text" id="invDoctorName" class="form-input" placeholder="e.g. Dr. Sharma">
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label">Patient Name *</label>
+                        <input type="text" id="invPatientName" class="form-input" placeholder="Patient full name" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Patient Phone</label>
+                        <input type="tel" id="invPatientPhone" class="form-input" placeholder="+91 XXXXX XXXXX">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Line Items</label>
+                    <div id="invoiceItemsList"></div>
+                    <button type="button" class="btn btn-outline btn-xs" onclick="addInvoiceItemRow()">+ Add Line Item</button>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label">Discount (₹)</label>
+                        <input type="number" id="invDiscount" class="form-input" min="0" value="0" oninput="recalculateInvoiceTotal()">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">GST / Tax (%)</label>
+                        <input type="number" id="invTaxPercent" class="form-input" min="0" max="50" value="0" oninput="recalculateInvoiceTotal()">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Payment Status</label>
+                        <select id="invPayStatus" class="form-select">
+                            <option value="unpaid">Unpaid</option>
+                            <option value="paid">Paid</option>
+                            <option value="partial">Partial</option>
+                            <option value="waived">Waived</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Payment Method</label>
+                        <select id="invPayMethod" class="form-select">
+                            <option value="">Select method</option>
+                            <option value="cash">Cash</option>
+                            <option value="upi">UPI</option>
+                            <option value="card">Card</option>
+                            <option value="online">Online</option>
+                        </select>
+                    </div>
+                </div>
+                <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px;background:var(--bg-input);border-radius:var(--radius-md);font-weight:800;font-size:16px;">
+                    <span>Grand Total</span>
+                    <span id="invGrandTotalDisplay">₹0</span>
+                </div>
+            </form>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-outline" onclick="closeModal('invoiceModal')">Cancel</button>
+            <button class="btn btn-success" type="button" onclick="saveInvoice()">💾 Save Invoice</button>
+        </div>
+    </div>
+</div>
+
 <!-- NOTIFICATIONS PANEL -->
 <div class="notif-panel" id="notifPanel">
     <div class="notif-panel-header">
@@ -749,6 +916,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
 
 <!-- App Scripts -->
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
 <script src="js/firestore.js"></script>
 <script src="js/auth.js"></script>
 <script src="js/dashboard.js"></script>
