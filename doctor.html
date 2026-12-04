@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Doctor Dashboard | Ayuker Clinic</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230f2f26'/><text x='50' y='72' text-anchor='middle' font-family='Georgia' font-size='68' fill='%23e4c27d'>A</text></svg>">
-    <link rel="stylesheet" href="assets/css/main.css?v=20261204g">
+    <link rel="stylesheet" href="assets/css/main.css?v=20261204h">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="assets/css/portals.css?v=20261204g">
+    <link rel="stylesheet" href="assets/css/portals.css?v=20261204h">
 </head>
 <body class="portal-shell portal-doctor">
 <div class="app-layout">
@@ -428,6 +428,9 @@
                     <div class="erx-ribbon-meta">
                         <span>👤 <strong id="prescPatientName">—</strong></span>
                         <span>Age: <strong id="prescPatientAge">—</strong></span>
+                        <label style="display:inline-flex;align-items:center;gap:4px;font-weight:600;">📱
+                            <input type="tel" id="prescPatientPhone" class="form-input" style="width:128px;min-height:26px;padding:2px 7px;font-size:12px;" placeholder="WhatsApp #">
+                        </label>
                         <span>Complaints: <strong id="prescPatientSymptoms">—</strong></span>
                         <span id="prescAllergyBanner" class="allergy-alert-banner is-clear" style="margin:0;padding:3px 10px;font-size:11.5px;">🛡️ <strong>Allergies:</strong> <span id="prescAllergyText">None</span></span>
                     </div>
@@ -576,10 +579,16 @@
             </form>
         </div>
         <div class="modal-footer" style="justify-content:space-between;flex-wrap:wrap;gap:8px;">
-            <button class="btn btn-outline btn-sm" type="button" onclick="reviewPrescriptionCompleteness()">AI ✨ Safety &amp; Allergy Check</button>
+            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+                <button class="btn btn-outline btn-sm" type="button" onclick="reviewPrescriptionCompleteness()">AI ✨ Safety &amp; Allergy Check</button>
+                <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;cursor:pointer;color:var(--primary);">
+                    <input type="checkbox" id="prescAutoWhatsApp" checked style="width:15px;height:15px;accent-color:#0f2f26;">
+                    📲 Auto-Send PDF on WhatsApp
+                </label>
+            </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
                 <button class="btn btn-outline btn-sm" type="button" onclick="closeModal('prescriptionModal')">Cancel</button>
-                <button class="btn btn-success btn-sm" type="button" onclick="savePrescription()">💾 Save Rx</button>
+                <button class="btn btn-success btn-sm" type="button" onclick="savePrescription()">💾 Save &amp; Send Rx</button>
                 <button class="btn btn-primary btn-sm" type="button" onclick="savePrescription({ printAfter: true })">🖨️ Save &amp; Print Rx</button>
             </div>
         </div>
@@ -745,8 +754,8 @@
 
 <!-- App Scripts -->
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
-<script src="js/firestore.js?v=20261204g"></script>
-<script src="js/auth.js?v=20261204g"></script>
-<script src="js/dashboard.js?v=20261204g"></script>
+<script src="js/firestore.js?v=20261204h"></script>
+<script src="js/auth.js?v=20261204h"></script>
+<script src="js/dashboard.js?v=20261204h"></script>
 </body>
 </html>

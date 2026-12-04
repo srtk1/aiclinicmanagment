@@ -9,6 +9,15 @@ export async function onRequestOptions() {
 
 export async function onRequestGet(context) {
   const { request, env } = context;
+  const url = new URL(request.url);
+  if (url.searchParams.get('status') === '1') {
+    return json({
+      ok: true,
+      kvReady: Boolean(env.RX_PDF_STORE),
+      whatsappCloudReady: Boolean(env.WHATSAPP_TOKEN && env.WHATSAPP_PHONE_NUMBER_ID)
+    }, 200);
+  }
+
   const kv = env.RX_PDF_STORE;
   if (!kv) {
     return new Response('PDF link storage is not enabled yet on Cloudflare Pages.', {
@@ -17,7 +26,6 @@ export async function onRequestGet(context) {
     });
   }
 
-  const url = new URL(request.url);
   const id = String(url.searchParams.get('id') || '').trim();
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
     return new Response('Invalid prescription PDF link.', {
@@ -104,12 +112,53 @@ export async function onRequestPost(context) {
     });
 
     const origin = new URL(request.url).origin;
+    const pdfUrl = `${origin}/api/rx-pdf?id=${id}`;
+
+    let whatsappSent = false;
+    let whatsappError = '';
+    const recipientPhone = String(parsed.autoSendPhone || '').replace(/\D/g, '');
+    if (recipientPhone.length >= 10 && env.WHATSAPP_TOKEN && env.WHATSAPP_PHONE_NUMBER_ID) {
+      const caption = String(parsed.caption || 'Ayuker Clinic Digital Prescription').slice(0, 900);
+      try {
+        const waResp = await fetch(
+          `https://graph.facebook.com/v21.0/${encodeURIComponent(env.WHATSAPP_PHONE_NUMBER_ID)}/messages`,
+          {
+            method: 'POST',
+            headers: {
+              'authorization': `Bearer ${env.WHATSAPP_TOKEN}`,
+              'content-type': 'application/json'
+            },
+            body: JSON.stringify({
+              messaging_product: 'whatsapp',
+              to: recipientPhone,
+              type: 'document',
+              document: {
+                link: pdfUrl,
+                filename: safeFilename,
+                caption
+              }
+            })
+          }
+        );
+        if (waResp.ok) {
+          whatsappSent = true;
+        } else {
+          const errJson = await waResp.json().catch(() => null);
+          whatsappError = errJson?.error?.message || `Meta API HTTP ${waResp.status}`;
+        }
+      } catch (waErr) {
+        whatsappError = waErr?.message || 'Meta WhatsApp request failed.';
+      }
+    }
+
     return json({
       ok: true,
       configured: true,
       id,
       filename: safeFilename,
-      url: `${origin}/api/rx-pdf?id=${id}`,
+      url: pdfUrl,
+      whatsappSent,
+      whatsappError,
       expiresInDays: 7
     }, 200);
   } catch (err) {

@@ -1963,6 +1963,13 @@ function initDoctorDashboard() {
         if (doc.exists) clinicSettingsCache = doc.data();
     }).catch(() => {});
 
+    // 6. Check Cloudflare KV & WhatsApp Cloud API availability
+    fetch('/api/rx-pdf?status=1').then(r => r.ok ? r.json() : null).then(st => {
+        window.__ayukerWhatsAppCloudReady = Boolean(st?.whatsappCloudReady);
+    }).catch(() => {
+        window.__ayukerWhatsAppCloudReady = false;
+    });
+
     attachDoctorForms();
 }
 
@@ -2182,6 +2189,7 @@ window.openPrescriptionModal = async function (apptId, patientName, patientAge, 
     if (document.getElementById('prescPatientId')) document.getElementById('prescPatientId').value = patientUid || '';
     if (document.getElementById('prescPatientName')) document.getElementById('prescPatientName').textContent = patientName || 'Patient';
     if (document.getElementById('prescPatientAge')) document.getElementById('prescPatientAge').textContent = patientAge || '—';
+    if (document.getElementById('prescPatientPhone')) document.getElementById('prescPatientPhone').value = linkedAppt?.phone || '';
     if (document.getElementById('prescPatientSymptoms')) document.getElementById('prescPatientSymptoms').textContent = patientSymptoms || 'Checkup';
     const organizerStatus = document.getElementById('symptomOrganizerStatus');
     if (organizerStatus) organizerStatus.textContent = '';
@@ -2199,14 +2207,21 @@ window.openPrescriptionModal = async function (apptId, patientName, patientAge, 
     if (document.getElementById('prescVitalSpo2')) document.getElementById('prescVitalSpo2').value = vitals.spo2 || '';
     if (document.getElementById('prescVitalWeight')) document.getElementById('prescVitalWeight').value = vitals.weight || '';
 
-    // Pre-fill allergies from appointment or patient profile
+    // Pre-fill allergies and phone from appointment or patient profile
     let knownAllergies = linkedAppt?.allergies || '';
-    if (!knownAllergies && patientUid) {
+    let knownPhone = linkedAppt?.phone || '';
+    if ((!knownAllergies || !knownPhone) && patientUid) {
         try {
             const pDoc = await window.db.collection('users').doc(patientUid).get();
-            if (pDoc.exists) knownAllergies = pDoc.data()?.allergies || '';
+            if (pDoc.exists) {
+                const pData = pDoc.data() || {};
+                if (!knownAllergies) knownAllergies = pData.allergies || '';
+                if (!knownPhone) knownPhone = pData.phone || '';
+            }
         } catch (_) { /* ignore */ }
     }
+    const phoneInput = document.getElementById('prescPatientPhone');
+    if (phoneInput && knownPhone) phoneInput.value = knownPhone;
     const allergiesInput = document.getElementById('prescAllergies');
     if (allergiesInput) allergiesInput.value = knownAllergies;
     updatePrescAllergyBanner(knownAllergies);
@@ -2388,6 +2403,21 @@ window.savePrescription = async function (options = {}) {
     }
 
     const saveBtns = document.querySelectorAll('#prescriptionModal .modal-footer button[onclick*="savePrescription"]');
+    const autoWhatsApp = Boolean(document.getElementById('prescAutoWhatsApp')?.checked);
+    const typedPatientPhone = document.getElementById('prescPatientPhone')?.value?.trim() || '';
+    const canShareFilesMobile = (() => {
+        try {
+            return Boolean(navigator.share && typeof File !== 'undefined' && navigator.canShare?.({ files: [new File(['%PDF-1.4'], 'rx.pdf', { type: 'application/pdf' })] }));
+        } catch (_) {
+            return false;
+        }
+    })();
+    let preOpenedWaWin = null;
+    if (autoWhatsApp && !options?.printAfter && !window.__ayukerWhatsAppCloudReady && !canShareFilesMobile) {
+        preOpenedWaWin = window.open('about:blank', '_blank');
+        if (preOpenedWaWin) preOpenedWaWin.opener = null;
+    }
+
     isSavingPrescription = true;
     saveBtns.forEach(btn => { btn.disabled = true; });
     showLoader('Saving prescription...');
@@ -2406,7 +2436,7 @@ window.savePrescription = async function (options = {}) {
             : (currentUserData?.name || 'Doctor');
         const doctorProfile = cachedDoctors.find(d => d.id === effectiveDoctorId) || {};
         let patientGender = linkedAppt?.gender || '';
-        let patientPhone = linkedAppt?.phone || '';
+        let patientPhone = typedPatientPhone || linkedAppt?.phone || '';
         const patientAge = linkedAppt?.age || document.getElementById('prescPatientAge')?.textContent.trim() || '';
         if ((!patientGender || !patientPhone) && patientUid) {
             try {
@@ -2498,11 +2528,23 @@ window.savePrescription = async function (options = {}) {
         if (form) form.reset();
 
         if (options && options.printAfter) {
+            if (autoWhatsApp) {
+                if (window.__ayukerWhatsAppCloudReady) {
+                    sharePrescriptionWhatsApp(recordRef.id, { preOpenedWindow: null });
+                } else {
+                    window.addEventListener('afterprint', () => {
+                        sharePrescriptionWhatsApp(recordRef.id);
+                    }, { once: true });
+                }
+            }
             window.setTimeout(() => {
                 printPatientPrescription(recordRef.id);
             }, 180);
+        } else if (autoWhatsApp) {
+            await sharePrescriptionWhatsApp(recordRef.id, { preOpenedWindow: preOpenedWaWin });
         }
     } catch (err) {
+        if (preOpenedWaWin && !preOpenedWaWin.closed) preOpenedWaWin.close();
         console.error("Save prescription error:", err);
         showToast("Error", err?.message || err?.code || "Failed to save prescription", "error");
     } finally {
@@ -4899,9 +4941,11 @@ function normalizeWhatsAppPhone(rawPhone) {
     return digits.length >= 11 ? digits : '';
 }
 
-window.sharePrescriptionWhatsApp = async function (recordId) {
+window.sharePrescriptionWhatsApp = async function (recordId, shareOpts = {}) {
+    const preWin = shareOpts?.preOpenedWindow || null;
     const record = cachedRecords.find(r => r.id === recordId);
     if (!record) {
+        if (preWin && !preWin.closed) preWin.close();
         showToast('Record Not Found', 'Refresh and try again.', 'warning');
         return;
     }
@@ -4929,7 +4973,11 @@ window.sharePrescriptionWhatsApp = async function (recordId) {
 
     if (!window.jspdf?.jsPDF) {
         const waUrl = `https://wa.me/${waPhone}?text=${encodeURIComponent(baseLines.join('\n'))}`;
-        window.open(waUrl, '_blank', 'noopener');
+        if (preWin && !preWin.closed) {
+            preWin.location.href = waUrl;
+        } else {
+            window.open(waUrl, '_blank', 'noopener');
+        }
         return;
     }
 
@@ -4937,13 +4985,19 @@ window.sharePrescriptionWhatsApp = async function (recordId) {
     const pdfBlob = doc.output('blob');
     const pdfFile = typeof File !== 'undefined' ? new File([pdfBlob], filename, { type: 'application/pdf' }) : null;
 
-    // 1. Mobile / Share-capable browsers: directly hand the actual .pdf file to WhatsApp
-    if (pdfFile && navigator.share && navigator.canShare?.({ files: [pdfFile] })) {
+    // 1. If Meta WhatsApp Cloud API is configured on Cloudflare, send silently with ZERO clicks first
+    let pdfUrl = '';
+    let whatsappCloudDelivered = false;
+    const captionSummary = `${record.clinicName || 'Ayuker Clinic'} — Rx for ${record.patientName || 'Patient'} (${record.diagnosis || 'Consultation'}) by Dr. ${record.doctorName || 'Doctor'}`;
+
+    const useMobileShareDirectly = !window.__ayukerWhatsAppCloudReady && pdfFile && navigator.share && navigator.canShare?.({ files: [pdfFile] });
+    if (useMobileShareDirectly) {
         try {
+            if (preWin && !preWin.closed) preWin.close();
             await navigator.share({
                 files: [pdfFile],
                 title: filename,
-                text: `${record.clinicName || 'Ayuker Clinic'} Prescription — ${record.patientName || 'Patient'}`
+                text: captionSummary
             });
             showToast('PDF Shared', 'Prescription PDF sent cleanly to share sheet / WhatsApp.', 'success');
             return;
@@ -4952,12 +5006,12 @@ window.sharePrescriptionWhatsApp = async function (recordId) {
         }
     }
 
-    // Pre-open window synchronously so browsers never block WhatsApp after async Cloudflare fetch
-    const waWin = window.open('about:blank', '_blank');
+    const waWin = preWin && !preWin.closed
+        ? preWin
+        : (!window.__ayukerWhatsAppCloudReady ? window.open('about:blank', '_blank') : null);
     if (waWin) waWin.opener = null;
 
-    showLoader('Preparing Rx PDF for WhatsApp...');
-    let pdfUrl = '';
+    showLoader(window.__ayukerWhatsAppCloudReady && waPhone ? 'Auto-sending PDF to WhatsApp...' : 'Preparing Rx PDF for WhatsApp...');
     try {
         const token = await auth.currentUser?.getIdToken().catch(() => '');
         const dataUri = doc.output('datauristring');
@@ -4969,12 +5023,18 @@ window.sharePrescriptionWhatsApp = async function (recordId) {
                     'content-type': 'application/json',
                     'authorization': `Bearer ${token}`
                 },
-                body: JSON.stringify({ filename, pdfBase64 })
+                body: JSON.stringify({
+                    filename,
+                    pdfBase64,
+                    autoSendPhone: waPhone,
+                    caption: captionSummary
+                })
             });
             if (resp.ok) {
                 const payload = await resp.json().catch(() => null);
                 if (payload?.ok && payload?.url) {
                     pdfUrl = payload.url;
+                    whatsappCloudDelivered = Boolean(payload.whatsappSent);
                 }
             }
         }
@@ -4984,17 +5044,23 @@ window.sharePrescriptionWhatsApp = async function (recordId) {
         hideLoader();
     }
 
+    if (whatsappCloudDelivered) {
+        if (waWin && !waWin.closed) waWin.close();
+        showToast('📲 Sent Automatically on WhatsApp!', `Rx PDF delivered directly to +${waPhone}.`, 'success');
+        return;
+    }
+
     if (pdfUrl) {
         baseLines.push('', `📄 *Download Official Rx PDF:*`, pdfUrl, '_(Valid for 7 days)_');
-        showToast('WhatsApp Ready', 'Direct Cloudflare Rx PDF link added to WhatsApp message!', 'success');
+        showToast('WhatsApp Ready', waPhone ? `Opening +${waPhone} with Rx PDF link ready to send.` : 'Rx PDF link added to WhatsApp message!', 'success');
     } else {
         doc.save(filename);
         baseLines.push('', `_(Please check attached PDF: ${filename})_`);
-        showToast('PDF Downloaded', `${filename} saved. Drop it into the WhatsApp chat (or bind Free Cloudflare KV RX_PDF_STORE for instant PDF links).`, 'info');
+        showToast('PDF Downloaded', `${filename} saved. Drop it into the WhatsApp chat.`, 'info');
     }
 
     const waUrl = `https://wa.me/${waPhone}?text=${encodeURIComponent(baseLines.join('\n'))}`;
-    if (waWin) {
+    if (waWin && !waWin.closed) {
         waWin.location.href = waUrl;
     } else {
         window.open(waUrl, '_blank', 'noopener');
