@@ -11,10 +11,13 @@ export async function onRequestGet(context) {
   const { request, env } = context;
   const url = new URL(request.url);
   if (url.searchParams.get('status') === '1') {
+    const hasTwilio = Boolean(env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN);
+    const hasMeta = Boolean(env.WHATSAPP_TOKEN && env.WHATSAPP_PHONE_NUMBER_ID);
     return json({
       ok: true,
       kvReady: Boolean(env.RX_PDF_STORE),
-      whatsappCloudReady: Boolean(env.WHATSAPP_TOKEN && env.WHATSAPP_PHONE_NUMBER_ID)
+      whatsappCloudReady: hasTwilio || hasMeta,
+      provider: hasTwilio ? 'twilio' : hasMeta ? 'meta' : 'none'
     }, 200);
   }
 
@@ -116,9 +119,49 @@ export async function onRequestPost(context) {
 
     let whatsappSent = false;
     let whatsappError = '';
+    let provider = 'none';
     const recipientPhone = String(parsed.autoSendPhone || '').replace(/\D/g, '');
-    if (recipientPhone.length >= 10 && env.WHATSAPP_TOKEN && env.WHATSAPP_PHONE_NUMBER_ID) {
-      const caption = String(parsed.caption || 'Ayuker Clinic Digital Prescription').slice(0, 900);
+    const caption = String(parsed.caption || 'Ayuker Clinic Digital Prescription').slice(0, 900);
+
+    // Provider 1: Twilio WhatsApp Sandbox / Live API (No credit card needed for trial)
+    if (recipientPhone.length >= 10 && env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN) {
+      provider = 'twilio';
+      const sid = String(env.TWILIO_ACCOUNT_SID).trim();
+      const authTok = String(env.TWILIO_AUTH_TOKEN).trim();
+      const rawFrom = String(env.TWILIO_WHATSAPP_FROM || '+14155238886').trim();
+      const fromWhatsApp = rawFrom.startsWith('whatsapp:') ? rawFrom : `whatsapp:${rawFrom.startsWith('+') ? '' : '+'}${rawFrom}`;
+      const toWhatsApp = `whatsapp:+${recipientPhone}`;
+
+      try {
+        const form = new URLSearchParams();
+        form.set('To', toWhatsApp);
+        form.set('From', fromWhatsApp);
+        form.set('Body', `${caption}\n\nDownload Link: ${pdfUrl}`);
+        form.set('MediaUrl', pdfUrl);
+
+        const twResp = await fetch(
+          `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(sid)}/Messages.json`,
+          {
+            method: 'POST',
+            headers: {
+              'authorization': `Basic ${btoa(`${sid}:${authTok}`)}`,
+              'content-type': 'application/x-www-form-urlencoded; charset=UTF-8'
+            },
+            body: form.toString()
+          }
+        );
+        if (twResp.ok) {
+          whatsappSent = true;
+        } else {
+          const twJson = await twResp.json().catch(() => null);
+          whatsappError = twJson?.message || `Twilio HTTP ${twResp.status}`;
+        }
+      } catch (twErr) {
+        whatsappError = twErr?.message || 'Twilio WhatsApp request failed.';
+      }
+    } else if (recipientPhone.length >= 10 && env.WHATSAPP_TOKEN && env.WHATSAPP_PHONE_NUMBER_ID) {
+      // Provider 2: Meta WhatsApp Cloud API fallback
+      provider = 'meta';
       try {
         const waResp = await fetch(
           `https://graph.facebook.com/v21.0/${encodeURIComponent(env.WHATSAPP_PHONE_NUMBER_ID)}/messages`,
@@ -159,6 +202,7 @@ export async function onRequestPost(context) {
       url: pdfUrl,
       whatsappSent,
       whatsappError,
+      provider,
       expiresInDays: 7
     }, 200);
   } catch (err) {

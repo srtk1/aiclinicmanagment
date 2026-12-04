@@ -5011,6 +5011,7 @@ window.sharePrescriptionWhatsApp = async function (recordId, shareOpts = {}) {
         : (!window.__ayukerWhatsAppCloudReady ? window.open('about:blank', '_blank') : null);
     if (waWin) waWin.opener = null;
 
+    let whatsappCloudError = '';
     showLoader(window.__ayukerWhatsAppCloudReady && waPhone ? 'Auto-sending PDF to WhatsApp...' : 'Preparing Rx PDF for WhatsApp...');
     try {
         const token = await auth.currentUser?.getIdToken().catch(() => '');
@@ -5035,6 +5036,7 @@ window.sharePrescriptionWhatsApp = async function (recordId, shareOpts = {}) {
                 if (payload?.ok && payload?.url) {
                     pdfUrl = payload.url;
                     whatsappCloudDelivered = Boolean(payload.whatsappSent);
+                    whatsappCloudError = payload.whatsappError || '';
                 }
             }
         }
@@ -5052,7 +5054,11 @@ window.sharePrescriptionWhatsApp = async function (recordId, shareOpts = {}) {
 
     if (pdfUrl) {
         baseLines.push('', `📄 *Download Official Rx PDF:*`, pdfUrl, '_(Valid for 7 days)_');
-        showToast('WhatsApp Ready', waPhone ? `Opening +${waPhone} with Rx PDF link ready to send.` : 'Rx PDF link added to WhatsApp message!', 'success');
+        if (whatsappCloudError) {
+            showToast('WhatsApp Auto-Send Fallback', `${whatsappCloudError} — opening WhatsApp chat instead.`, 'warning');
+        } else {
+            showToast('WhatsApp Ready', waPhone ? `Opening +${waPhone} with Rx PDF link ready to send.` : 'Rx PDF link added to WhatsApp message!', 'success');
+        }
     } else {
         doc.save(filename);
         baseLines.push('', `_(Please check attached PDF: ${filename})_`);
