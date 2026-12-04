@@ -3419,16 +3419,16 @@ function attachPatientForms() {
                 : actorUid;
             if (!userUid) return;
 
-            const name = document.getElementById('profName')?.value.trim();
-            const phone = document.getElementById('profPhone')?.value.trim();
-            const age = document.getElementById('profAge')?.value.trim();
-            const blood = document.getElementById('profBlood')?.value;
-            const address = document.getElementById('profAddress')?.value.trim();
-            const allergies = document.getElementById('profAllergies')?.value.trim() || '';
-            const notes = document.getElementById('profNote')?.value.trim();
+            const name = document.getElementById('profName')?.value?.trim() || '';
+            const phone = document.getElementById('profPhone')?.value?.trim() || '';
+            const age = document.getElementById('profAge')?.value?.trim() || '';
+            const blood = document.getElementById('profBlood')?.value || '';
+            const address = document.getElementById('profAddress')?.value?.trim() || '';
+            const allergies = document.getElementById('profAllergies')?.value?.trim() || '';
+            const notes = document.getElementById('profNote')?.value?.trim() || '';
 
             try {
-                await window.db.collection('users').doc(userUid).update({
+                await window.db.collection('users').doc(userUid).set({
                     name: name,
                     phone: phone,
                     age: age,
@@ -3437,16 +3437,17 @@ function attachPatientForms() {
                     allergies: allergies,
                     notes: notes,
                     updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-                });
+                }, { merge: true });
 
-                if (currentAccountRole !== 'admin') sessionStorage.setItem('userName', name);
+                if (currentAccountRole !== 'admin' && name) sessionStorage.setItem('userName', name);
                 const welcome = document.getElementById('welcomeName');
-                if (welcome) welcome.textContent = name;
+                if (welcome && name) welcome.textContent = name;
 
                 logActivity(actorUid, `UPDATE_PATIENT_PROFILE: ${userUid}`, currentAccountRole || 'patient');
                 showToast("Profile Updated", "Your profile details have been saved", "success");
             } catch (err) {
-                showToast("Error", "Could not update profile", "error");
+                console.error('Profile update error:', err);
+                showToast("Profile Update Failed", err?.message || err?.code || "Could not update profile", "error");
             }
         });
     }

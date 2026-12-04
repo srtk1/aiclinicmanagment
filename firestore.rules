@@ -62,9 +62,7 @@ service cloud.firestore {
         (isDoctor() && resource.data.role == 'patient' &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['allergies', 'chronicConditions', 'updatedAt'])) ||
         (signedIn() && request.auth.uid == userId &&
-          request.resource.data.role == resource.data.role &&
-          request.resource.data.roleVerified == resource.data.roleVerified &&
-          request.resource.data.isActive == resource.data.isActive);
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'roleVerified', 'isActive']));
       allow delete: if isAdmin();
     }
 
