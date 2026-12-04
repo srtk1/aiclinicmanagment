@@ -2544,7 +2544,7 @@ window.savePrescription = async function (options = {}) {
                 printPatientPrescription(recordRef.id);
             }, 180);
         } else if (autoWhatsApp) {
-            await sharePrescriptionWhatsApp(recordRef.id, { preOpenedWindow: preOpenedWaWin });
+            await sharePrescriptionWhatsApp(recordRef.id, { preOpenedWindow: preOpenedWaWin, isAutoSend: true });
         }
     } catch (err) {
         if (preOpenedWaWin && !preOpenedWaWin.closed) preOpenedWaWin.close();
@@ -5096,6 +5096,11 @@ window.sharePrescriptionWhatsApp = async function (recordId, shareOpts = {}) {
 
     if (pdfUrl) {
         baseLines.push('', `📄 *Download Official Rx PDF:*`, pdfUrl, '_(Valid for 7 days)_');
+        if (whatsappCloudError && shareOpts?.isAutoSend && window.__ayukerWhatsAppCloudReady) {
+            if (waWin && !waWin.closed) waWin.close();
+            showToast('Background WhatsApp Blocked', `${whatsappCloudError} (PDF saved at ${pdfUrl})`, 'error');
+            return;
+        }
         if (whatsappCloudError) {
             showToast('WhatsApp Auto-Send Info', `${whatsappCloudError} — opening WhatsApp chat with PDF link.`, 'warning');
         } else if (!waPhone) {
@@ -5131,7 +5136,11 @@ window.checkWhatsAppSetupStatus = async function () {
             return;
         }
         if (!st.whatsappCloudReady) {
-            showToast('API Keys Not Active', 'KV is Ready! Add TWILIO_ACCOUNT_SID & TWILIO_AUTH_TOKEN in Cloudflare Settings → Retry deploy for background sending.', 'warning');
+            showToast('API Keys Not Active', 'KV is Ready! Add Meta (WHATSAPP_TOKEN + WHATSAPP_PHONE_NUMBER_ID) or Twilio keys in Cloudflare Settings → Retry deploy.', 'warning');
+            return;
+        }
+        if (st.provider === 'twilio' && !st.twilioTemplateReady) {
+            showToast('⚠️ Twilio Trial Needs Template', 'Twilio connected, but TWILIO_CONTENT_SID is not set. Free Trial blocks custom messages without ContentSid or switching to Meta Free Test API.', 'warning');
             return;
         }
         showToast('✅ WhatsApp Ready', `Connected: KV (${st.kvReady}) + Provider: ${String(st.provider || '').toUpperCase()}.`, 'success');

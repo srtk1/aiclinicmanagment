@@ -17,6 +17,7 @@ export async function onRequestGet(context) {
       ok: true,
       kvReady: Boolean(env.RX_PDF_STORE),
       whatsappCloudReady: hasTwilio || hasMeta,
+      twilioTemplateReady: Boolean(env.TWILIO_CONTENT_SID),
       provider: hasTwilio ? 'twilio' : hasMeta ? 'meta' : 'none'
     }, 200);
   }
