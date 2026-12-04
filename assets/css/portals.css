@@ -1850,3 +1850,73 @@ body.dark-theme .rx-pad-actions-bar {
   gap: 12px;
   flex-wrap: wrap;
 }
+
+/* AI Feature Info Tooltip Icon & Popover */
+.ai-tip-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  vertical-align: middle;
+}
+
+.ai-info-tip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  min-width: 18px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid rgba(201, 153, 63, 0.72);
+  background: rgba(201, 153, 63, 0.14);
+  color: #9b6c17;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 11px;
+  font-style: italic;
+  font-weight: 700;
+  line-height: 1;
+  cursor: help;
+  transition: transform 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.portal-hero-strip .ai-info-tip {
+  background: rgba(255, 253, 248, 0.14);
+  color: #e4c27d;
+  border-color: rgba(228, 194, 125, 0.65);
+}
+
+.ai-info-tip:hover,
+.ai-info-tip:focus-visible,
+.ai-info-tip.is-open {
+  background: #0f2f26;
+  color: #e4c27d;
+  border-color: #c9993f;
+  transform: scale(1.08);
+  outline: none;
+}
+
+.ai-info-popover {
+  position: fixed;
+  z-index: 10050;
+  max-width: 285px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #0f2f26;
+  color: #fffdf8;
+  border: 1.5px solid #c9993f;
+  box-shadow: 0 14px 32px rgba(10, 28, 22, 0.28);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.45;
+  pointer-events: none;
+}
+
+.ai-info-popover strong {
+  display: block;
+  color: #e4c27d;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 3px;
+}

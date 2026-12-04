@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Admin Dashboard | Ayuker Clinic</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230f2f26'/><text x='50' y='72' text-anchor='middle' font-family='Georgia' font-size='68' fill='%23e4c27d'>A</text></svg>">
-    <link rel="stylesheet" href="assets/css/main.css?v=20261204n">
+    <link rel="stylesheet" href="assets/css/main.css?v=20261204o">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="assets/css/portals.css?v=20261204n">
+    <link rel="stylesheet" href="assets/css/portals.css?v=20261204o">
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 </head>
 <body class="portal-shell portal-admin">
@@ -117,7 +117,7 @@
                         <button type="button" class="btn btn-gold btn-sm" onclick="switchTab('walkIn')">🚶 + Register Walk-in</button>
                         <button type="button" class="btn btn-glass btn-sm" onclick="openInvoiceModal()">💳 + New Invoice</button>
                         <button type="button" class="btn btn-glass btn-sm" onclick="openAddDoctorModal()">🩺 + Add Doctor</button>
-                        <button type="button" class="btn btn-glass btn-sm" onclick="switchTab('aiInsights')">🤖 AI Insights</button>
+                        <span class="ai-tip-wrap"><button type="button" class="btn btn-glass btn-sm" onclick="switchTab('aiInsights')">🤖 AI Insights</button><button type="button" class="ai-info-tip" data-ai-title="AI Insights" data-ai-tip="Shows busy clinic hours, patient rush trends, and smart scheduling tips in simple words." aria-label="About AI Insights">i</button></span>
                     </div>
                 </div>
                 <!-- Stat Cards -->
@@ -391,7 +391,7 @@
                             <div class="form-group">
                                 <label class="form-label">Symptoms / Reason</label>
                                 <textarea id="wiSymptoms" class="form-textarea" placeholder="Describe symptoms or reason for visit"></textarea>
-                                <button class="btn btn-outline btn-xs ai-helper-button" type="button" onclick="runWalkInTriage('adminWalkInTriageOutput')">AI ✨ Check Triage & Red Flags</button>
+                                <span class="ai-tip-wrap"><button class="btn btn-outline btn-xs ai-helper-button" type="button" onclick="runWalkInTriage('adminWalkInTriageOutput')">AI ✨ Check Triage &amp; Red Flags</button><button type="button" class="ai-info-tip" data-ai-title="Triage &amp; Red Flags" data-ai-tip="Checks the walk-in patient's symptoms and age to tell you if they need urgent or priority attention." aria-label="About Triage Check">i</button></span>
                                 <div id="adminWalkInTriageOutput" class="ai-helper-output" role="status" hidden></div>
                             </div>
                             <button type="submit" class="btn btn-success" style="width:100%;">Register & Add to Queue</button>
@@ -504,7 +504,7 @@
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
                     <div class="ai-card">
                         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;">
-                            <div class="ai-card-title">🤖 AI Operations Summary <span class="ai-feature-label" id="geminiInsightsBadge" data-source="local">AI ✨ Local analysis</span></div>
+                            <div class="ai-card-title">🤖 AI Operations Summary <span class="ai-feature-label" id="geminiInsightsBadge" data-source="local">AI ✨ Local analysis</span> <button type="button" class="ai-info-tip" data-ai-title="AI Operations Summary" data-ai-tip="Reads your clinic appointments and explains today's patient flow, busy hours, and bottlenecks in plain language." aria-label="About AI Operations Summary">i</button></div>
                             <button class="btn btn-outline btn-xs" type="button" onclick="refreshAiInsights()" title="Refresh AI insights" aria-label="Refresh AI insights">↻</button>
                         </div>
                         <p style="font-size:14px;color:var(--text-secondary);margin-bottom:16px;">Based on historical appointment patterns</p>
@@ -513,7 +513,7 @@
                         </div>
                     </div>
                     <div class="ai-card">
-                        <div class="ai-card-title">⏰ Operational Recommendations <span class="ai-feature-label" id="aiRecommendationBadge" data-source="local">AI ✨ Local</span></div>
+                        <div class="ai-card-title">⏰ Operational Recommendations <span class="ai-feature-label" id="aiRecommendationBadge" data-source="local">AI ✨ Local</span> <button type="button" class="ai-info-tip" data-ai-title="Operational Recommendations" data-ai-tip="Suggests better appointment time slots and queue adjustments to reduce patient waiting time." aria-label="About Operational Recommendations">i</button></div>
                         <p style="font-size:14px;color:var(--text-secondary);margin-bottom:16px;">Recommended booking windows</p>
                         <div id="aiSlotSuggestions">
                             <div class="skeleton" style="height:120px;"></div>
@@ -521,7 +521,7 @@
                     </div>
                 </div>
                 <div class="ai-card" style="margin-top:20px;">
-                    <div class="ai-card-title">📊 Weekly Pattern Analysis <span class="ai-feature-label">AI ✨ Local</span></div>
+                    <div class="ai-card-title">📊 Weekly Pattern Analysis <span class="ai-feature-label">AI ✨ Local</span> <button type="button" class="ai-info-tip" data-ai-title="Weekly Pattern Analysis" data-ai-tip="Shows which days of the week get the most patient bookings so you can plan doctors and staff ahead." aria-label="About Weekly Pattern Analysis">i</button></div>
                     <div id="aiWeeklyPattern">
                         <div class="skeleton" style="height:160px;"></div>
                     </div>
@@ -997,8 +997,8 @@
 
 <!-- App Scripts -->
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
-<script src="js/firestore.js?v=20261204n"></script>
-<script src="js/auth.js?v=20261204n"></script>
-<script src="js/dashboard.js?v=20261204n"></script>
+<script src="js/firestore.js?v=20261204o"></script>
+<script src="js/auth.js?v=20261204o"></script>
+<script src="js/dashboard.js?v=20261204o"></script>
 </body>
 </html>

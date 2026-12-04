@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Patient Dashboard | Ayuker Clinic</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230f2f26'/><text x='50' y='72' text-anchor='middle' font-family='Georgia' font-size='68' fill='%23e4c27d'>A</text></svg>">
-    <link rel="stylesheet" href="assets/css/main.css?v=20261204n">
+    <link rel="stylesheet" href="assets/css/main.css?v=20261204o">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="assets/css/portals.css?v=20261204n">
+    <link rel="stylesheet" href="assets/css/portals.css?v=20261204o">
 </head>
 <body class="portal-shell portal-patient">
 <div class="app-layout">
@@ -274,7 +274,7 @@
                             <span class="search-icon">🔍</span>
                             <input type="text" id="patRxSearch" placeholder="Search diagnosis or medicine..." oninput="filterPatientRecords()">
                         </div>
-                        <button class="btn btn-outline btn-sm ai-helper-button" type="button" onclick="summarizePatientRecordsLocally()">AI ✨ Summarize timeline</button>
+                        <span class="ai-tip-wrap"><button class="btn btn-outline btn-sm ai-helper-button" type="button" onclick="summarizePatientRecordsLocally()">AI ✨ Summarize timeline</button><button type="button" class="ai-info-tip" data-ai-title="Summarize Timeline" data-ai-tip="Reads all your past prescriptions and gives a simple summary of your conditions, medicines, lab tests, and next follow-ups." aria-label="About Summarize Timeline">i</button></span>
                     </div>
                 </div>
                 <div id="localRecordSummary" class="ai-helper-output" role="status" hidden></div>
@@ -405,7 +405,7 @@
                 <div class="form-group">
                     <label class="form-label">Symptoms / Reason for Visit</label>
                     <textarea id="bookSymptoms" class="form-textarea" placeholder="Describe your symptoms or reason..."></textarea>
-                    <button class="btn btn-outline btn-xs ai-helper-button" type="button" onclick="preparePatientVisit()">AI ✨ Triage & Prepare for visit</button>
+                    <span class="ai-tip-wrap"><button class="btn btn-outline btn-xs ai-helper-button" type="button" onclick="preparePatientVisit()">AI ✨ Triage &amp; Prepare for visit</button><button type="button" class="ai-info-tip" data-ai-title="Visit Preparation" data-ai-tip="Checks how urgent your symptoms look and lists simple questions and reports to carry for your doctor checkup." aria-label="About Triage &amp; Visit Preparation">i</button></span>
                     <div id="bookTriageOutput" class="ai-helper-output" role="status" hidden></div>
                     <div id="visitPrepOutput" class="ai-helper-output" role="status" hidden></div>
                 </div>
@@ -488,8 +488,8 @@
 
 <!-- App Scripts -->
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
-<script src="js/firestore.js?v=20261204n"></script>
-<script src="js/auth.js?v=20261204n"></script>
-<script src="js/dashboard.js?v=20261204n"></script>
+<script src="js/firestore.js?v=20261204o"></script>
+<script src="js/auth.js?v=20261204o"></script>
+<script src="js/dashboard.js?v=20261204o"></script>
 </body>
 </html>

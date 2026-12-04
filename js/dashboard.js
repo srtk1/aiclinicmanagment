@@ -5574,3 +5574,100 @@ window.openQuickRxModal = function () {
         switchTab('myAppointments');
     }
 };
+
+// =============================================
+// 11. FLOATING INFO POPOVER FOR AI FEATURES
+// =============================================
+(function bindAiInfoPopovers() {
+    if (window.__ayukerAiTipBound) return;
+    window.__ayukerAiTipBound = true;
+
+    let pinnedTrigger = null;
+
+    function getPopover() {
+        let box = document.getElementById('aiInfoPopover');
+        if (!box) {
+            box = document.createElement('div');
+            box.id = 'aiInfoPopover';
+            box.className = 'ai-info-popover';
+            box.setAttribute('role', 'tooltip');
+            box.hidden = true;
+            document.body.appendChild(box);
+        }
+        return box;
+    }
+
+    function hidePopover() {
+        const box = document.getElementById('aiInfoPopover');
+        if (box) box.hidden = true;
+        if (pinnedTrigger) {
+            pinnedTrigger.classList.remove('is-open');
+            pinnedTrigger = null;
+        }
+    }
+
+    function showPopoverFor(trigger) {
+        const tip = trigger?.getAttribute('data-ai-tip');
+        if (!tip) return;
+        const title = trigger.getAttribute('data-ai-title') || 'How it helps';
+        const box = getPopover();
+        box.innerHTML = `<strong>${escapeHtml(title)}</strong>${escapeHtml(tip)}`;
+        box.hidden = false;
+
+        const rect = trigger.getBoundingClientRect();
+        const boxRect = box.getBoundingClientRect();
+        const pad = 10;
+
+        let left = rect.left + (rect.width / 2) - (boxRect.width / 2);
+        left = Math.max(pad, Math.min(left, window.innerWidth - boxRect.width - pad));
+
+        let top = rect.top - boxRect.height - 8;
+        if (top < pad) {
+            top = Math.min(window.innerHeight - boxRect.height - pad, rect.bottom + 8);
+        }
+        box.style.left = `${Math.round(left)}px`;
+        box.style.top = `${Math.round(top)}px`;
+    }
+
+    document.addEventListener('mouseover', (e) => {
+        const trigger = e.target.closest?.('.ai-info-tip');
+        if (trigger) showPopoverFor(trigger);
+    });
+
+    document.addEventListener('mouseout', (e) => {
+        const trigger = e.target.closest?.('.ai-info-tip');
+        if (trigger && trigger !== pinnedTrigger) hidePopover();
+    });
+
+    document.addEventListener('focusin', (e) => {
+        const trigger = e.target.closest?.('.ai-info-tip');
+        if (trigger) showPopoverFor(trigger);
+    });
+
+    document.addEventListener('focusout', (e) => {
+        const trigger = e.target.closest?.('.ai-info-tip');
+        if (trigger && trigger !== pinnedTrigger) hidePopover();
+    });
+
+    document.addEventListener('click', (e) => {
+        const trigger = e.target.closest?.('.ai-info-tip');
+        if (trigger) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (pinnedTrigger === trigger) {
+                hidePopover();
+            } else {
+                hidePopover();
+                pinnedTrigger = trigger;
+                trigger.classList.add('is-open');
+                showPopoverFor(trigger);
+            }
+            return;
+        }
+        if (pinnedTrigger) hidePopover();
+    });
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') hidePopover();
+    });
+})();
