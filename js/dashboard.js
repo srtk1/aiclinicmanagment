@@ -2207,21 +2207,22 @@ window.openPrescriptionModal = async function (apptId, patientName, patientAge, 
     if (document.getElementById('prescVitalSpo2')) document.getElementById('prescVitalSpo2').value = vitals.spo2 || '';
     if (document.getElementById('prescVitalWeight')) document.getElementById('prescVitalWeight').value = vitals.weight || '';
 
-    // Pre-fill allergies and phone from appointment or patient profile
+    // Pre-fill allergies and official registered phone (preferring patient's registered profile phone)
     let knownAllergies = linkedAppt?.allergies || '';
-    let knownPhone = linkedAppt?.phone || '';
-    if ((!knownAllergies || !knownPhone) && patientUid) {
+    let knownPhone = '';
+    if (patientUid) {
         try {
             const pDoc = await window.db.collection('users').doc(patientUid).get();
             if (pDoc.exists) {
                 const pData = pDoc.data() || {};
                 if (!knownAllergies) knownAllergies = pData.allergies || '';
-                if (!knownPhone) knownPhone = pData.phone || '';
+                if (pData.phone) knownPhone = pData.phone;
             }
         } catch (_) { /* ignore */ }
     }
+    if (!knownPhone) knownPhone = linkedAppt?.phone || '';
     const phoneInput = document.getElementById('prescPatientPhone');
-    if (phoneInput && knownPhone) phoneInput.value = knownPhone;
+    if (phoneInput) phoneInput.value = knownPhone || '';
     const allergiesInput = document.getElementById('prescAllergies');
     if (allergiesInput) allergiesInput.value = knownAllergies;
     updatePrescAllergyBanner(knownAllergies);
@@ -2436,7 +2437,7 @@ window.savePrescription = async function (options = {}) {
             : (currentUserData?.name || 'Doctor');
         const doctorProfile = cachedDoctors.find(d => d.id === effectiveDoctorId) || {};
         let patientGender = linkedAppt?.gender || '';
-        let patientPhone = typedPatientPhone || linkedAppt?.phone || '';
+        let patientPhone = typedPatientPhone || '';
         const patientAge = linkedAppt?.age || document.getElementById('prescPatientAge')?.textContent.trim() || '';
         if ((!patientGender || !patientPhone) && patientUid) {
             try {
@@ -2444,10 +2445,11 @@ window.savePrescription = async function (options = {}) {
                 if (pSnap.exists) {
                     const pData = pSnap.data() || {};
                     if (!patientGender) patientGender = pData.gender || '';
-                    if (!patientPhone) patientPhone = pData.phone || '';
+                    if (!patientPhone && pData.phone) patientPhone = pData.phone;
                 }
             } catch (_) { /* ignore */ }
         }
+        if (!patientPhone) patientPhone = linkedAppt?.phone || '';
         const patientCode = patientUid ? `PT-${patientUid.slice(0, 6).toUpperCase()}` : (apptId ? `WK-${apptId.slice(0, 6).toUpperCase()}` : '');
 
         const batch = window.db.batch();
@@ -4953,7 +4955,16 @@ window.sharePrescriptionWhatsApp = async function (recordId, shareOpts = {}) {
     const linkedAppt = record.appointmentId
         ? cachedAppointments.find(a => a.id === record.appointmentId)
         : null;
-    const rawPhone = record.patientPhone || linkedAppt?.phone || (record.patientUid === currentPatientContextUid ? currentPatientContextData?.phone : '') || '';
+    let rawPhone = record.patientPhone || '';
+    if (!rawPhone && record.patientUid && window.db) {
+        try {
+            const pDoc = await window.db.collection('users').doc(record.patientUid).get();
+            if (pDoc.exists && pDoc.data()?.phone) rawPhone = pDoc.data().phone;
+        } catch (_) { /* ignore */ }
+    }
+    if (!rawPhone) {
+        rawPhone = linkedAppt?.phone || (record.patientUid === currentPatientContextUid ? currentPatientContextData?.phone : '') || '';
+    }
     const waPhone = normalizeWhatsAppPhone(rawPhone);
 
     const meds = (Array.isArray(record.medicines) ? record.medicines : []).map((m, i) =>
@@ -5037,10 +5048,16 @@ window.sharePrescriptionWhatsApp = async function (recordId, shareOpts = {}) {
                     pdfUrl = payload.url;
                     whatsappCloudDelivered = Boolean(payload.whatsappSent);
                     whatsappCloudError = payload.whatsappError || '';
+                } else if (payload?.error || payload?.reason) {
+                    whatsappCloudError = payload.error || payload.reason;
                 }
+            } else {
+                const errPayload = await resp.json().catch(() => null);
+                whatsappCloudError = errPayload?.error || `Cloudflare API HTTP ${resp.status}`;
             }
         }
     } catch (err) {
+        whatsappCloudError = err?.message || 'Network error calling /api/rx-pdf';
         console.warn('Cloudflare Rx PDF upload fallback:', err);
     } finally {
         hideLoader();
@@ -5055,14 +5072,16 @@ window.sharePrescriptionWhatsApp = async function (recordId, shareOpts = {}) {
     if (pdfUrl) {
         baseLines.push('', `📄 *Download Official Rx PDF:*`, pdfUrl, '_(Valid for 7 days)_');
         if (whatsappCloudError) {
-            showToast('WhatsApp Auto-Send Fallback', `${whatsappCloudError} — opening WhatsApp chat instead.`, 'warning');
+            showToast('WhatsApp Auto-Send Info', `${whatsappCloudError} — opening WhatsApp chat with PDF link.`, 'warning');
+        } else if (!waPhone) {
+            showToast('Patient Phone Missing', 'No registered phone found on patient profile. Select contact in WhatsApp.', 'warning');
         } else {
-            showToast('WhatsApp Ready', waPhone ? `Opening +${waPhone} with Rx PDF link ready to send.` : 'Rx PDF link added to WhatsApp message!', 'success');
+            showToast('WhatsApp Ready', `Opening +${waPhone} with Rx PDF link ready to send.`, 'success');
         }
     } else {
         doc.save(filename);
         baseLines.push('', `_(Please check attached PDF: ${filename})_`);
-        showToast('PDF Downloaded', `${filename} saved. Drop it into the WhatsApp chat.`, 'info');
+        showToast('PDF Downloaded', `${whatsappCloudError ? `${whatsappCloudError}. ` : ''}${filename} saved locally.`, 'info');
     }
 
     const waUrl = `https://wa.me/${waPhone}?text=${encodeURIComponent(baseLines.join('\n'))}`;
@@ -5070,6 +5089,29 @@ window.sharePrescriptionWhatsApp = async function (recordId, shareOpts = {}) {
         waWin.location.href = waUrl;
     } else {
         window.open(waUrl, '_blank', 'noopener');
+    }
+};
+
+window.checkWhatsAppSetupStatus = async function () {
+    try {
+        const res = await fetch('/api/rx-pdf?status=1');
+        if (!res.ok) {
+            showToast('Endpoint Error', `/api/rx-pdf returned HTTP ${res.status}. Deploy via Cloudflare Pages.`, 'error');
+            return;
+        }
+        const st = await res.json();
+        window.__ayukerWhatsAppCloudReady = Boolean(st?.whatsappCloudReady);
+        if (!st.kvReady) {
+            showToast('KV Not Bound', 'Bind RX_PDF_STORE in Cloudflare Pages → Settings → Functions → Bindings & Retry deploy.', 'warning');
+            return;
+        }
+        if (!st.whatsappCloudReady) {
+            showToast('API Keys Not Active', 'KV is Ready! Add TWILIO_ACCOUNT_SID & TWILIO_AUTH_TOKEN in Cloudflare Settings → Retry deploy for background sending.', 'warning');
+            return;
+        }
+        showToast('✅ WhatsApp Ready', `Connected: KV (${st.kvReady}) + Provider: ${String(st.provider || '').toUpperCase()}.`, 'success');
+    } catch (err) {
+        showToast('Check Failed', err?.message || 'Could not reach /api/rx-pdf.', 'error');
     }
 };
 

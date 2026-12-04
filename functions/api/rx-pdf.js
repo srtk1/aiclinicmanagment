@@ -115,7 +115,7 @@ export async function onRequestPost(context) {
     });
 
     const origin = new URL(request.url).origin;
-    const pdfUrl = `${origin}/api/rx-pdf?id=${id}`;
+    const pdfUrl = `${origin}/api/rx-pdf?id=${id}&file=${encodeURIComponent(safeFilename)}`;
 
     let whatsappSent = false;
     let whatsappError = '';
@@ -128,15 +128,15 @@ export async function onRequestPost(context) {
       provider = 'twilio';
       const sid = String(env.TWILIO_ACCOUNT_SID).trim();
       const authTok = String(env.TWILIO_AUTH_TOKEN).trim();
-      const rawFrom = String(env.TWILIO_WHATSAPP_FROM || '+14155238886').trim();
-      const fromWhatsApp = rawFrom.startsWith('whatsapp:') ? rawFrom : `whatsapp:${rawFrom.startsWith('+') ? '' : '+'}${rawFrom}`;
+      const fromDigits = String(env.TWILIO_WHATSAPP_FROM || '14155238886').replace(/\D/g, '') || '14155238886';
+      const fromWhatsApp = `whatsapp:+${fromDigits}`;
       const toWhatsApp = `whatsapp:+${recipientPhone}`;
 
       try {
         const form = new URLSearchParams();
         form.set('To', toWhatsApp);
         form.set('From', fromWhatsApp);
-        form.set('Body', `${caption}\n\nDownload Link: ${pdfUrl}`);
+        form.set('Body', `${caption}\n\nDownload Rx PDF: ${pdfUrl}`);
         form.set('MediaUrl', pdfUrl);
 
         const twResp = await fetch(
@@ -150,11 +150,12 @@ export async function onRequestPost(context) {
             body: form.toString()
           }
         );
+        const twJson = await twResp.json().catch(() => null);
         if (twResp.ok) {
           whatsappSent = true;
         } else {
-          const twJson = await twResp.json().catch(() => null);
-          whatsappError = twJson?.message || `Twilio HTTP ${twResp.status}`;
+          const code = twJson?.code ? `Twilio #${twJson.code}: ` : '';
+          whatsappError = `${code}${twJson?.message || `Twilio HTTP ${twResp.status}`}`;
         }
       } catch (twErr) {
         whatsappError = twErr?.message || 'Twilio WhatsApp request failed.';
@@ -192,6 +193,8 @@ export async function onRequestPost(context) {
       } catch (waErr) {
         whatsappError = waErr?.message || 'Meta WhatsApp request failed.';
       }
+    } else if ((env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN) || (env.WHATSAPP_TOKEN && env.WHATSAPP_PHONE_NUMBER_ID)) {
+      whatsappError = 'Missing patient registered phone number.';
     }
 
     return json({
