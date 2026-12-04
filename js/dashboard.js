@@ -2220,7 +2220,7 @@ window.openPrescriptionModal = async function (apptId, patientName, patientAge, 
             }
         } catch (_) { /* ignore */ }
     }
-    if (!knownPhone) knownPhone = linkedAppt?.phone || '';
+    if (!knownPhone) knownPhone = linkedAppt?.phone || cachedAppointments.find(a => a.phone && ((patientUid && a.patientUid === patientUid) || (patientName && a.patientName === patientName)))?.phone || '';
     const phoneInput = document.getElementById('prescPatientPhone');
     if (phoneInput) phoneInput.value = knownPhone || '';
     const allergiesInput = document.getElementById('prescAllergies');
@@ -2494,6 +2494,7 @@ window.savePrescription = async function (options = {}) {
                 completedAt: firebase.firestore.FieldValue.serverTimestamp(),
                 updatedAt: firebase.firestore.FieldValue.serverTimestamp()
             };
+            if (patientPhone) apptUpdate.phone = patientPhone;
             if (hasVitals) apptUpdate.vitals = vitals;
             batch.update(window.db.collection('appointments').doc(apptId), apptUpdate);
         }
@@ -3277,6 +3278,11 @@ window.openBookModal = function (docId, docName, docDept, docFee) {
     }
     const timeInput = document.getElementById('bookTime');
     if (timeInput) timeInput.value = '';
+    const activeBookingProfile = currentAccountRole === 'admin' && currentRole === 'patient'
+        ? (currentPatientContextData || currentUserData)
+        : currentUserData;
+    const phoneInput = document.getElementById('bookPhone');
+    if (phoneInput) phoneInput.value = activeBookingProfile?.phone || '';
     ['bookTriageOutput', 'visitPrepOutput'].forEach(id => {
         const el = document.getElementById(id);
         if (el) { el.replaceChildren(); el.hidden = true; }
@@ -3291,6 +3297,7 @@ window.confirmBooking = async function () {
     const docName = document.getElementById('bookDoctorNameHidden')?.value || 'General Physician';
     const date = document.getElementById('bookDate')?.value;
     const time = document.getElementById('bookTime')?.value;
+    const bookPhone = document.getElementById('bookPhone')?.value?.trim() || '';
     const symptoms = document.getElementById('bookSymptoms')?.value.trim();
 
     const user = auth.currentUser;
@@ -3315,6 +3322,11 @@ window.confirmBooking = async function () {
     }
     if (!date || !time) {
         showToast('Validation Error', 'Please select an appointment date and time.', 'warning');
+        return;
+    }
+    const resolvedPhone = bookPhone || bookingProfile?.phone || '';
+    if (!resolvedPhone) {
+        showToast('Mobile Number Required', 'Enter your WhatsApp / mobile number so the clinic can send your Rx PDF.', 'warning');
         return;
     }
 
@@ -3346,7 +3358,7 @@ window.confirmBooking = async function () {
                 patientUid: userUid,
                 patientName,
                 email: bookingProfile?.email || user.email || '',
-                phone: bookingProfile?.phone || '',
+                phone: resolvedPhone,
                 age: bookingProfile?.age || '',
                 allergies: bookingProfile?.allergies || '',
                 triageUrgency: triage.urgency,
@@ -3366,6 +3378,13 @@ window.confirmBooking = async function () {
                 createdAt: firebase.firestore.FieldValue.serverTimestamp()
             });
         });
+
+        if (bookPhone && userUid && !bookingProfile?.phone) {
+            window.db.collection('users').doc(userUid).update({
+                phone: bookPhone,
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+            }).catch(() => {});
+        }
 
         await window.createNotification({
             patientUid: userUid,
@@ -4964,7 +4983,10 @@ window.sharePrescriptionWhatsApp = async function (recordId, shareOpts = {}) {
         } catch (_) { /* ignore */ }
     }
     if (!rawPhone) {
-        rawPhone = linkedAppt?.phone || (record.patientUid === currentPatientContextUid ? currentPatientContextData?.phone : '') || '';
+        const fallbackAppt = cachedAppointments.find(a =>
+            a.phone && ((record.patientUid && a.patientUid === record.patientUid) || (record.patientName && a.patientName === record.patientName))
+        );
+        rawPhone = linkedAppt?.phone || fallbackAppt?.phone || (record.patientUid === currentPatientContextUid ? currentPatientContextData?.phone : '') || '';
     }
     const waPhone = normalizeWhatsAppPhone(rawPhone);
 
@@ -5039,6 +5061,7 @@ window.sharePrescriptionWhatsApp = async function (recordId, shareOpts = {}) {
                 body: JSON.stringify({
                     filename,
                     pdfBase64,
+                    patientName: record.patientName || 'Patient',
                     autoSendPhone: waPhone,
                     caption: captionSummary
                 })
@@ -5272,6 +5295,13 @@ window.saveReschedule = async function () {
             }
             transaction.update(apptRef, patch);
         });
+
+        if (bookPhone && userUid && !bookingProfile?.phone) {
+            window.db.collection('users').doc(userUid).update({
+                phone: bookPhone,
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+            }).catch(() => {});
+        }
 
         await window.createNotification({
             patientUid: appt.patientUid || '',

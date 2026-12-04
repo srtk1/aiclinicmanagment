@@ -123,7 +123,7 @@ export async function onRequestPost(context) {
     const recipientPhone = String(parsed.autoSendPhone || '').replace(/\D/g, '');
     const caption = String(parsed.caption || 'Ayuker Clinic Digital Prescription').slice(0, 900);
 
-    // Provider 1: Twilio WhatsApp Sandbox / Live API (No credit card needed for trial)
+    // Provider 1: Twilio WhatsApp Sandbox / Live API (Try MediaUrl -> fallback Body-only -> optional ContentSid)
     if (recipientPhone.length >= 10 && env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN) {
       provider = 'twilio';
       const sid = String(env.TWILIO_ACCOUNT_SID).trim();
@@ -131,31 +131,59 @@ export async function onRequestPost(context) {
       const fromDigits = String(env.TWILIO_WHATSAPP_FROM || '14155238886').replace(/\D/g, '') || '14155238886';
       const fromWhatsApp = `whatsapp:+${fromDigits}`;
       const toWhatsApp = `whatsapp:+${recipientPhone}`;
+      const twEndpoint = `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(sid)}/Messages.json`;
+      const twHeaders = {
+        'authorization': `Basic ${btoa(`${sid}:${authTok}`)}`,
+        'content-type': 'application/x-www-form-urlencoded; charset=UTF-8'
+      };
+
+      const sendTwilioForm = async (paramsObj) => {
+        const form = new URLSearchParams(paramsObj);
+        const resp = await fetch(twEndpoint, {
+          method: 'POST',
+          headers: twHeaders,
+          body: form.toString()
+        });
+        const data = await resp.json().catch(() => null);
+        return { ok: resp.ok, status: resp.status, data };
+      };
 
       try {
-        const form = new URLSearchParams();
-        form.set('To', toWhatsApp);
-        form.set('From', fromWhatsApp);
-        form.set('Body', `${caption}\n\nDownload Rx PDF: ${pdfUrl}`);
-        form.set('MediaUrl', pdfUrl);
+        // Attempt 1: Full MediaUrl PDF attachment + Body
+        let res = await sendTwilioForm({
+          To: toWhatsApp,
+          From: fromWhatsApp,
+          Body: `${caption}\n\nDownload Rx PDF: ${pdfUrl}`,
+          MediaUrl: pdfUrl
+        });
 
-        const twResp = await fetch(
-          `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(sid)}/Messages.json`,
-          {
-            method: 'POST',
-            headers: {
-              'authorization': `Basic ${btoa(`${sid}:${authTok}`)}`,
-              'content-type': 'application/x-www-form-urlencoded; charset=UTF-8'
-            },
-            body: form.toString()
-          }
-        );
-        const twJson = await twResp.json().catch(() => null);
-        if (twResp.ok) {
+        // Attempt 2: Trial accounts sometimes disallow MediaUrl — retry with Body + PDF link only
+        if (!res.ok && /parameter|media/i.test(String(res.data?.message || ''))) {
+          res = await sendTwilioForm({
+            To: toWhatsApp,
+            From: fromWhatsApp,
+            Body: `${caption}\n\nDownload Official Rx PDF (7 days): ${pdfUrl}`
+          });
+        }
+
+        // Attempt 3: If Twilio Content Template SID is configured, retry template mode
+        if (!res.ok && env.TWILIO_CONTENT_SID) {
+          res = await sendTwilioForm({
+            To: toWhatsApp,
+            From: fromWhatsApp,
+            ContentSid: String(env.TWILIO_CONTENT_SID).trim(),
+            ContentVariables: JSON.stringify({
+              1: String(parsed.patientName || 'Patient'),
+              2: pdfUrl
+            })
+          });
+        }
+
+        if (res.ok) {
           whatsappSent = true;
         } else {
-          const code = twJson?.code ? `Twilio #${twJson.code}: ` : '';
-          whatsappError = `${code}${twJson?.message || `Twilio HTTP ${twResp.status}`}`;
+          const code = res.data?.code ? `Twilio #${res.data.code}: ` : '';
+          whatsappError = `${code}${res.data?.message || `Twilio HTTP ${res.status}`}`;
         }
       } catch (twErr) {
         whatsappError = twErr?.message || 'Twilio WhatsApp request failed.';
