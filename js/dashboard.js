@@ -5063,7 +5063,8 @@ window.sharePrescriptionWhatsApp = async function (recordId, shareOpts = {}) {
                     pdfBase64,
                     patientName: record.patientName || 'Patient',
                     autoSendPhone: waPhone,
-                    caption: captionSummary
+                    caption: captionSummary,
+                    fullMessage: baseLines.join('\n')
                 })
             });
             if (resp.ok) {

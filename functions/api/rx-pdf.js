@@ -122,6 +122,7 @@ export async function onRequestPost(context) {
     let provider = 'none';
     const recipientPhone = String(parsed.autoSendPhone || '').replace(/\D/g, '');
     const caption = String(parsed.caption || 'Ayuker Clinic Digital Prescription').slice(0, 900);
+    const fullText = String(parsed.fullMessage || caption).slice(0, 1400);
 
     // Provider 1: Twilio WhatsApp Sandbox / Live API (Try MediaUrl -> fallback Body-only -> optional ContentSid)
     if (recipientPhone.length >= 10 && env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN) {
@@ -149,24 +150,24 @@ export async function onRequestPost(context) {
       };
 
       try {
-        // Attempt 1: Full MediaUrl PDF attachment + Body
+        // Attempt 1: Full MediaUrl PDF attachment + Full Rx Text
         let res = await sendTwilioForm({
           To: toWhatsApp,
           From: fromWhatsApp,
-          Body: `${caption}\n\nDownload Rx PDF: ${pdfUrl}`,
+          Body: `${fullText}\n\n📄 Download Official Rx PDF:\n${pdfUrl}`,
           MediaUrl: pdfUrl
         });
 
-        // Attempt 2: Trial accounts sometimes disallow MediaUrl — retry with Body + PDF link only
-        if (!res.ok && /parameter|media/i.test(String(res.data?.message || ''))) {
+        // Attempt 2: Trial accounts sometimes disallow MediaUrl — retry with Full Rx Text + PDF link only
+        if (!res.ok && /parameter|media|trial/i.test(String(res.data?.message || ''))) {
           res = await sendTwilioForm({
             To: toWhatsApp,
             From: fromWhatsApp,
-            Body: `${caption}\n\nDownload Official Rx PDF (7 days): ${pdfUrl}`
+            Body: `${fullText}\n\n📄 Download Official Rx PDF (7 days):\n${pdfUrl}`
           });
         }
 
-        // Attempt 3: If Twilio Content Template SID is configured, retry template mode
+        // Attempt 3: If Twilio Content Template SID is configured, send pre-approved template with summary & PDF link
         if (!res.ok && env.TWILIO_CONTENT_SID) {
           res = await sendTwilioForm({
             To: toWhatsApp,
@@ -174,7 +175,7 @@ export async function onRequestPost(context) {
             ContentSid: String(env.TWILIO_CONTENT_SID).trim(),
             ContentVariables: JSON.stringify({
               1: String(parsed.patientName || 'Patient'),
-              2: pdfUrl
+              2: `${caption} — PDF: ${pdfUrl}`
             })
           });
         }
